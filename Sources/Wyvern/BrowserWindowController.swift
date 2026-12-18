@@ -533,6 +533,18 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, NSPop
             name: NSWindow.didChangeOcclusionStateNotification,
             object: window
         )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(occlusionChanged),
+            name: NSApplication.didHideNotification,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(occlusionChanged),
+            name: NSApplication.didUnhideNotification,
+            object: nil
+        )
     }
 
     @available(*, unavailable)
@@ -563,15 +575,26 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, NSPop
 
     func windowDidResignKey(_ notification: Notification) {
         _ = notification
-        // Keep the health monitor live in unfocused-but-visible windows;
-        // only occlusion (hidden, minimized, fully covered) pauses it.
+        // Keep the health monitor live in unfocused-but-visible windows.
+        // Occlusion, miniaturize, and app hide are what pause it.
         updateHealthVisibility()
     }
 
-    /// The health monitor runs whenever any part of the window is on screen,
-    /// focused or not. It pauses only when the window is fully hidden, to save power.
+    func windowDidMiniaturize(_ notification: Notification) {
+        _ = notification
+        updateHealthVisibility()
+    }
+
+    func windowDidDeminiaturize(_ notification: Notification) {
+        _ = notification
+        updateHealthVisibility()
+    }
+
+    /// Probes while any part of the window is on screen, focused or not.
+    /// Hidden, occluded, miniaturized, and app-hidden windows stop immediately.
     private func updateHealthVisibility() {
-        let visible = window?.occlusionState.contains(.visible) == true
+        let onScreen = window?.occlusionState.contains(.visible) == true
+        let visible = onScreen && NSApp.isHidden == false && window?.isMiniaturized == false
         healthService.visibilityChanged(visible: visible)
         healthBadge.pauseSweep(!visible)
     }
@@ -2056,7 +2079,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, NSPop
         chipWidth.isActive = true
         linkedChipWidth = chipWidth
         let width = downloadsButton.widthAnchor.constraint(equalToConstant: 0)
-        let healthW = healthBadge.widthAnchor.constraint(equalToConstant: 92)
+        let healthW = healthBadge.widthAnchor.constraint(equalToConstant: NetworkHealthBadge.preferredWidth)
         let blockW = blockBadge.widthAnchor.constraint(equalToConstant: 0)
         healthWidth = healthW
         healthW.isActive = true
@@ -2087,7 +2110,7 @@ final class BrowserWindowController: NSWindowController, NSWindowDelegate, NSPop
         let on = settings.settings.netHealthEnabled
         healthService.enabled = on
         healthBadge.setAccessibilityElement(on)
-        let width = CGFloat(BlockedBadgeVisibility.constraintWidth(visible: on, preferredWidth: 92))
+        let width = CGFloat(BlockedBadgeVisibility.constraintWidth(visible: on, preferredWidth: Double(NetworkHealthBadge.preferredWidth)))
         if on {
             healthWidth?.constant = width
             healthBadge.isHidden = false

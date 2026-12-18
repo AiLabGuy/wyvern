@@ -244,6 +244,24 @@ final class IconUploadTests: XCTestCase {
         XCTAssertEqual(IconLibrary(directory: directory).appIcon, .style(.default))
     }
 
+    func testBuiltInStylesRoundTripAndUnknownFallsBack() throws {
+        let styles: [AppIconStyle] = [
+            .default, .graphite, .hermes, .neon, .ink, .cobalt, .porcelain, .slate
+        ]
+        for style in styles {
+            let library = IconLibrary(directory: directory)
+            try successVoid(library.setBuiltInAppIcon(style))
+            XCTAssertEqual(library.appIcon, .style(style))
+            XCTAssertEqual(IconLibrary(directory: directory).appIcon, .style(style))
+        }
+        let library = IconLibrary(directory: directory)
+        let data = try Data(contentsOf: library.indexURL)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        object["appIcon"] = "not-a-style"
+        try JSONSerialization.data(withJSONObject: object).write(to: library.indexURL)
+        XCTAssertEqual(IconLibrary(directory: directory).appIcon, .style(.default))
+    }
+
     func testPruneRemovesFilesForDeletedBookmarks() throws {
         let library = IconLibrary(directory: directory)
         let kept = UUID()

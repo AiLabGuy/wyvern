@@ -17,13 +17,13 @@ final class SuggestionController {
         list.superview != nil && !list.isHidden
     }
 
-    func update(_ items: [HistorySuggestion], anchor: NSView) {
+    func update(_ items: [HistorySuggestion], query: String, anchor: NSView) {
         self.anchor = anchor
         guard !items.isEmpty, let host = anchor.window?.contentView else {
             dismiss()
             return
         }
-        list.apply(items)
+        list.apply(items, query: query)
         if list.superview !== host {
             host.addSubview(list, positioned: .above, relativeTo: nil)
         }
@@ -125,9 +125,17 @@ final class SuggestionController {
 
 @MainActor
 final class SuggestionListView: NSView {
+    private struct RowMark {
+        var image: NSImage?
+        var letter: String
+        var hex: String
+    }
+
     private var items: [HistorySuggestion] = []
+    private var marks: [RowMark] = []
+    private var query = ""
     private var selectedIndex: Int?
-    private let rowHeight: CGFloat = 36
+    private let rowHeight: CGFloat = 28
 
     var selectedItem: HistorySuggestion? {
         guard let selectedIndex, items.indices.contains(selectedIndex) else { return nil }
@@ -138,9 +146,11 @@ final class SuggestionListView: NSView {
         CGFloat(max(items.count, 1)) * rowHeight
     }
 
-    func apply(_ items: [HistorySuggestion]) {
+    func apply(_ items: [HistorySuggestion], query: String) {
         let previous = selectedItem?.url
         self.items = items
+        self.query = query
+        marks = items.map(Self.mark(for:))
         if let previous, let index = items.firstIndex(where: { $0.url == previous }) {
             selectedIndex = index
         } else {
@@ -184,19 +194,7 @@ final class SuggestionListView: NSView {
                 Theme.accent.withAlphaComponent(0.18).setFill()
                 NSBezierPath(roundedRect: row.insetBy(dx: 4, dy: 2), xRadius: 6, yRadius: 6).fill()
             }
-            let title = item.title.isEmpty ? item.url : item.title
-            let titleAttrs: [NSAttributedString.Key: Any] = [
-                .font: Theme.font(size: 13),
-                .foregroundColor: Theme.text
-            ]
-            let urlAttrs: [NSAttributedString.Key: Any] = [
-                .font: Theme.font(size: 11),
-                .foregroundColor: Theme.mute
-            ]
-            let titleRect = NSRect(x: row.minX + 12, y: row.midY + 1, width: row.width - 24, height: 16)
-            let urlRect = NSRect(x: row.minX + 12, y: row.midY - 15, width: row.width - 24, height: 14)
-            draw(title, in: titleRect, attributes: titleAttrs)
-            draw(item.url, in: urlRect, attributes: urlAttrs)
+            drawRow(item, mark: marks.indices.contains(index) ? marks[index] : nil, in: row)
         }
     }
 
@@ -217,24 +215,115 @@ final class SuggestionListView: NSView {
         return Int(fromTop / rowHeight)
     }
 
-    private func draw(_ text: String, in rect: NSRect, attributes: [NSAttributedString.Key: Any]) {
-        let string = NSAttributedString(string: text, attributes: attributes)
-        let measured = string.boundingRect(with: NSSize(width: rect.width, height: rect.height), options: [.usesLineFragmentOrigin])
-        var drawing = rect
-        if measured.width > rect.width {
-            let ns = text as NSString
-            var count = text.count
-            while count > 1 {
-                let candidate = ns.substring(to: count) + "…"
-                let width = (candidate as NSString).size(withAttributes: attributes).width
-                if width <= rect.width { 
-                    NSAttributedString(string: candidate, attributes: attributes).draw(in: drawing)
-                    return
-                }
-                count -= 1
+    private static func mark(for item: HistorySuggestion) -> RowMark {
+        let host = AddressFormatting.host(of: item.url)
+        let title = item.title.isEmpty ? host : item.title
+        let image: NSImage?
+        if let page = URL(string: item.url), let pageHost = page.host, !pageHost.isEmpty {
+            image = FaviconService.shared.cachedImage(forHost: pageHost)
+        } else {
+            image = nil
+        }
+        return RowMark(
+            image: image,
+            letter: SiteBadge.letter(forTitle: title.isEmpty ? item.url : title),
+            hex: SiteBadge.colorHex(forHost: host)
+        )
+    }
+
+    private func drawRow(_ item: HistorySuggestion, mark: RowMark?, in row: NSRect) {
+        let pad: CGFloat = 12
+        let gap: CGFloat = 8
+        let iconSide: CGFloat = 16
+        let iconRect = NSRect(x: row.minX + pad, y: row.midY - iconSide / 2, width: iconSide, height: iconSide)
+        drawIcon(mark, in: iconRect)
+
+        let host = AddressFormatting.host(of: item.url)
+        let title = item.title.isEmpty ? host : item.title
+        let hostText = highlighted(
+            host,
+            font: Theme.tabularMono(size: 11),
+            emphasis: Theme.tabularMono(size: 11, weight: .semibold),
+            color: Theme.mute
+        )
+        let titleText = highlighted(
+            title,
+            font: Theme.font(size: 13),
+            emphasis: Theme.font(size: 13, weight: .semibold),
+            color: Theme.text
+        )
+        let hostSize = hostText.size()
+        let right = row.maxX - pad
+        var hostWidth = ceil(hostSize.width)
+        let markSide: CGFloat = 11
+        let markGap: CGFloat = 4
+        let bookmarkWidth = item.isBookmark ? markSide + markGap : 0
+        let titleX = iconRect.maxX + gap
+        let minTitle: CGFloat = 24
+        let maxHost = max(0, right - titleX - gap - bookmarkWidth - minTitle)
+        hostWidth = min(hostWidth, maxHost)
+        let hostX = right - hostWidth
+        let bookmarkX = hostX - bookmarkWidth
+        let titleWidth = max(0, bookmarkX - gap - titleX)
+        if item.isBookmark {
+            drawBookmark(in: NSRect(x: bookmarkX, y: row.midY - markSide / 2, width: markSide, height: markSide))
+        }
+        let titleRect = NSRect(x: titleX, y: row.midY - titleText.size().height / 2, width: titleWidth, height: titleText.size().height)
+        let hostRect = NSRect(x: hostX, y: row.midY - hostSize.height / 2, width: hostWidth, height: hostSize.height)
+        titleText.draw(with: titleRect, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+        hostText.draw(with: hostRect, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+    }
+
+    private func drawIcon(_ mark: RowMark?, in iconRect: NSRect) {
+        guard let mark else { return }
+        if let image = mark.image {
+            NSGraphicsContext.saveGraphicsState()
+            NSBezierPath(roundedRect: iconRect, xRadius: 4, yRadius: 4).addClip()
+            image.draw(in: iconRect, from: .zero, operation: .sourceOver, fraction: 1)
+            NSGraphicsContext.restoreGraphicsState()
+            return
+        }
+        let badge = LetterBadgeView(frame: NSRect(x: 0, y: 0, width: iconRect.width, height: iconRect.height))
+        badge.letter = mark.letter
+        badge.hex = mark.hex
+        badge.cornerRadius = 4
+        badge.fontSize = 10
+        NSGraphicsContext.saveGraphicsState()
+        let shift = NSAffineTransform()
+        shift.translateX(by: iconRect.minX, yBy: iconRect.minY)
+        shift.concat()
+        badge.draw(badge.bounds)
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
+    private func drawBookmark(in rect: NSRect) {
+        guard let symbol = NSImage(systemSymbolName: "bookmark", accessibilityDescription: nil) else { return }
+        let point = NSImage.SymbolConfiguration(pointSize: 11, weight: .regular)
+        let palette = NSImage.SymbolConfiguration(paletteColors: [Theme.mute])
+        let image = symbol.withSymbolConfiguration(point.applying(palette)) ?? symbol
+        image.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1)
+    }
+
+    private func highlighted(_ text: String, font: NSFont, emphasis: NSFont, color: NSColor) -> NSAttributedString {
+        let result = NSMutableAttributedString(string: text, attributes: [
+            .font: font,
+            .foregroundColor: color
+        ])
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !needle.isEmpty {
+            var search = text.startIndex
+            while search < text.endIndex,
+                  let found = text.range(of: needle, options: [.caseInsensitive], range: search..<text.endIndex) {
+                result.addAttributes([
+                    .font: emphasis,
+                    .foregroundColor: Theme.accent
+                ], range: NSRange(found, in: text))
+                search = found.upperBound
             }
         }
-        drawing.size.height = max(drawing.height, measured.height)
-        string.draw(in: drawing)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingTail
+        result.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: result.length))
+        return result
     }
 }

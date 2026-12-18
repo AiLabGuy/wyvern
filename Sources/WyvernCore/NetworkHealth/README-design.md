@@ -19,8 +19,8 @@ default on). `onSnapshot` runs on the main queue.
 
 Call `start(host:scheme:)` when the visible tab has an `http` or `https` host, and `stop()`
 for a new tab or any page that is not a remote host. Call `visibilityChanged(visible:)`
-when the window gains or loses focus. After the window is hidden, probing continues for
-30 seconds and then stops. Showing the window again resumes the same host.
+when the window gains or loses focus. Hiding the window stops probing immediately.
+Showing the window again resumes the same host.
 
 Each `NetworkHealthSnapshot` carries:
 
@@ -97,7 +97,7 @@ Good, fair, and poor publish only after two consecutive samples agree, so one sp
 does not flicker the badge. Offline publishes as soon as the 3 second silence elapses.
 Two agreeing samples are required again to leave offline.
 
-Probes run about once a second. ICMP echo is first (`SOCK_DGRAM` / `IPPROTO_ICMP`).
+Probes run about every 2 seconds. ICMP echo is first (`SOCK_DGRAM` / `IPPROTO_ICMP`).
 If that socket cannot be opened, or three ICMP sends fail in a row and a TCP handshake
 to port 443 (port 80 for `http`) reaches ready, later probes use TCP. The handshake is
 cancelled as soon as it is ready. No request body is sent.

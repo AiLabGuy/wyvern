@@ -61,15 +61,17 @@ enum BlockListProbe {
           if (href.indexOf("http://") !== 0 && href.indexOf("https://") !== 0) { return; }
           seen[href] = 1;
           pending.push(href);
-          if (pending.length >= 200) { flush(); return; }
-          if (!timer) { timer = setTimeout(flush, 50); }
+          schedule();
+        }
+        function schedule() {
+          if (!timer) { timer = setTimeout(flush, 250); }
         }
         function flush() {
-          if (timer) { clearTimeout(timer); timer = 0; }
+          timer = 0;
           if (!pending.length) { return; }
-          var batch = pending;
-          pending = [];
+          var batch = pending.splice(0, 200);
           try { webkit.messageHandlers.wyvernBlockProbe.postMessage(batch); } catch (e) {}
+          if (pending.length) { timer = setTimeout(flush, 250); }
         }
         function srcset(value) {
           if (!value) { return; }
@@ -109,7 +111,13 @@ enum BlockListProbe {
               try {
                 for (var i = 0; i < records.length; i++) {
                   var rec = records[i];
-                  if (rec.type === "attributes") { read(rec.target); }
+                  if (rec.type === "attributes") {
+                    if (rec.attributeName === "src") {
+                      var tagName = rec.target && rec.target.tagName;
+                      if (tagName === "VIDEO" || tagName === "SOURCE") { continue; }
+                    }
+                    read(rec.target);
+                  }
                   else if (rec.addedNodes) {
                     for (var j = 0; j < rec.addedNodes.length; j++) { scan(rec.addedNodes[j]); }
                   }

@@ -92,6 +92,38 @@ fileprivate enum SettingsPane: Int {
     }
 }
 
+/// Shared Settings measurements. Appearance, Icons, and Block List read these once.
+enum SettingsMetrics {
+    static let paneTitleSize: CGFloat = 20
+    static let bodySize: CGFloat = 13
+    static let detailSize: CGFloat = 12
+    static let groupLabelSize: CGFloat = 11
+    /// Group labels track at +0.06 em. Other Settings text tracks at 0.
+    static let groupLabelTrackingEm: CGFloat = 0.06
+    static var groupLabelKern: CGFloat { groupLabelSize * groupLabelTrackingEm }
+    static let sidebarLabelSize: CGFloat = 12
+    static let labelInset: CGFloat = 14
+    static let groupLabelTop: CGFloat = 24
+    static let groupLabelBottom: CGFloat = 8
+    static let titleToSubtitle: CGFloat = 4
+    static let noteBelowCard: CGFloat = 8
+    static let trailingColumnWidth: CGFloat = 232
+    static let hairlineInset: CGFloat = 14
+    static let hairlineThickness: CGFloat = 1
+    static let sidebarInset: CGFloat = 12
+    static let sidebarGlyphGap: CGFloat = 8
+    static let sidebarGlyph: CGFloat = 14
+    static let themeGutter: CGFloat = 12
+    static let rowMinHeight: CGFloat = 48
+    static let controlHeight: CGFloat = 28
+    /// Settings buttons. Pop-ups stay at bodySize.
+    static let buttonSize: CGFloat = 12
+    static let matchSwatchWidth: CGFloat = 56
+    static let matchSwatchHeight: CGFloat = 36
+    static let matchSwatchRadius: CGFloat = 6
+    static let previewSampleSize: CGFloat = 11
+}
+
 /// S1 content metrics. Every pane uses the same top inset and title spacing.
 enum SettingsLayout {
     static let paddingH: CGFloat = 28
@@ -100,10 +132,10 @@ enum SettingsLayout {
     static let topInset: CGFloat = MonoMetrics.stripHeight + paddingV
     /// S2 documents a 560pt card column; S1 centres that same max width in the detail pane.
     static let contentMaxWidth: CGFloat = 560
-    static let titleToSubtitle: CGFloat = 2
-    static let afterSubtitle: CGFloat = 18
-    static let groupTop: CGFloat = 18
-    static let groupBottom: CGFloat = 6
+    static let titleToSubtitle: CGFloat = SettingsMetrics.titleToSubtitle
+    static let afterSubtitle: CGFloat = SettingsMetrics.groupLabelTop
+    static let groupTop: CGFloat = SettingsMetrics.groupLabelTop
+    static let groupBottom: CGFloat = SettingsMetrics.groupLabelBottom
     static let engineTileHeight: CGFloat = 58
     static let engineTileGap: CGFloat = 6
     static let engineBadge: CGFloat = 22
@@ -121,9 +153,11 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
     private let sitePermissions: SitePermissionStore
     private let updater: AppUpdater?
     private let terminalBookmarks: TerminalBookmarkStore
-    private let themeChoiceButtons: [SettingsThemeChoice] = ThemeChoice.allCases.map {
-        SettingsThemeChoice(title: $0.displayName, choice: $0)
-    }
+    /// Match System is its own switch. The six palettes stay in declaration order.
+    private let themeChoiceButtons: [SettingsThemeChoice] = ThemeChoice.allCases
+        .filter { $0 != .system }
+        .map { SettingsThemeChoice(title: $0.displayName, choice: $0) }
+    private let matchSystemToggle = SettingsSwitch(label: "Match System")
     private let hideWebToggle = SettingsSwitch(label: "Hide web tabs")
     private let hideTerminalToggle = SettingsSwitch(label: "Hide terminal tabs")
     private let netHealthToggle = SettingsSwitch(label: "Show network health")
@@ -385,11 +419,11 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
             lightBand.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor),
             lightBand.topAnchor.constraint(equalTo: sidebar.topAnchor),
             lightBand.heightAnchor.constraint(equalToConstant: MonoMetrics.stripHeight),
-            header.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 10),
-            header.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -10),
+            header.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: SettingsMetrics.sidebarInset),
+            header.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -SettingsMetrics.sidebarInset),
             header.topAnchor.constraint(equalTo: lightBand.bottomAnchor, constant: 4),
-            nav.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 10),
-            nav.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -10),
+            nav.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: SettingsMetrics.sidebarInset),
+            nav.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -SettingsMetrics.sidebarInset),
             nav.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 14),
             contentHost.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor),
             contentHost.trailingAnchor.constraint(equalTo: content.trailingAnchor),
@@ -456,6 +490,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
     }
 
     private func configureToggles() {
+        matchSystemToggle.target = self
+        matchSystemToggle.action = #selector(matchSystemChanged)
+        matchSystemToggle.setAccessibilityIdentifier(ThemeChoice.system.settingsIdentifier)
         hideWebToggle.target = self
         hideWebToggle.action = #selector(hideWebChanged)
         hideWebToggle.setAccessibilityIdentifier("wyvern.settings.hideWebTabs")
@@ -538,30 +575,27 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
             to: column
         )
         addGroup("Theme", to: column, after: subtitle)
-        let defaultRow = NSStackView(views: Array(themeChoiceButtons.prefix(3)))
-        defaultRow.orientation = .horizontal
-        defaultRow.alignment = .centerY
-        defaultRow.distribution = .fillEqually
-        defaultRow.spacing = 8
-        defaultRow.translatesAutoresizingMaskIntoConstraints = false
-        defaultRow.heightAnchor.constraint(equalToConstant: 102).isActive = true
-        let namedRow = NSStackView(views: Array(themeChoiceButtons.dropFirst(3)))
-        namedRow.orientation = .horizontal
-        namedRow.alignment = .centerY
-        namedRow.distribution = .fillEqually
-        namedRow.spacing = 8
-        namedRow.translatesAutoresizingMaskIntoConstraints = false
-        namedRow.heightAnchor.constraint(equalToConstant: 102).isActive = true
-        let themes = NSStackView(views: [defaultRow, namedRow])
+        let paletteRows = paletteRows(from: themeChoiceButtons)
+        let themes = NSStackView(views: paletteRows)
         themes.orientation = .vertical
         themes.alignment = .leading
-        themes.spacing = 8
+        themes.spacing = SettingsMetrics.themeGutter
         themes.translatesAutoresizingMaskIntoConstraints = false
         let themeCard = makeCard(padded: true)
+        let match = matchSystemRow()
+        themeCard.stack.addArrangedSubview(match)
+        match.widthAnchor.constraint(equalTo: themeCard.stack.widthAnchor).isActive = true
+        let rule = SettingsHairline()
+        rule.inset = 0
+        themeCard.stack.addArrangedSubview(rule)
+        rule.widthAnchor.constraint(equalTo: themeCard.stack.widthAnchor).isActive = true
+        themeCard.stack.setCustomSpacing(SettingsMetrics.themeGutter, after: match)
+        themeCard.stack.setCustomSpacing(SettingsMetrics.themeGutter, after: rule)
         themeCard.stack.addArrangedSubview(themes)
         themes.widthAnchor.constraint(equalTo: themeCard.stack.widthAnchor).isActive = true
-        defaultRow.widthAnchor.constraint(equalTo: themes.widthAnchor).isActive = true
-        namedRow.widthAnchor.constraint(equalTo: themes.widthAnchor).isActive = true
+        for row in paletteRows {
+            row.widthAnchor.constraint(equalTo: themes.widthAnchor).isActive = true
+        }
         addCard(themeCard.host, to: column)
         let themeAnchor = themeCard.host
         addGroup("Network health", id: "wyvern.settings.section.network", to: column, after: themeAnchor)
@@ -579,7 +613,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
         span(previewRow, in: network.stack)
         addCard(network.host, to: column)
         let networkNote = addNote(
-            "Probes only the host of the visible tab, about once a second while this window is visible, plus 30 seconds after it hides. Samples stay in memory for 60 seconds.",
+            "Probes only the host of the visible tab, about every 2 seconds while this window is visible. Probing stops when the window is hidden. Samples stay in memory for 60 seconds.",
             to: column
         )
         addGroup("Tabs", to: column, after: networkNote)
@@ -716,7 +750,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
             control: startupPagePopup
         ), in: startup.stack)
         span(SettingsHairline(), in: startup.stack)
-        startupURLFrame.widthAnchor.constraint(equalToConstant: 260).isActive = true
+        startupURLFrame.widthAnchor.constraint(equalToConstant: SettingsMetrics.trailingColumnWidth).isActive = true
         startupURLFrame.heightAnchor.constraint(equalToConstant: 28).isActive = true
         span(makeRow(
             title: "Custom URL",
@@ -1116,11 +1150,11 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
             host.translatesAutoresizingMaskIntoConstraints = false
             host.addSubview(empty)
             NSLayoutConstraint.activate([
-                empty.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: 14),
-                empty.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -14),
+                empty.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: SettingsMetrics.labelInset),
+                empty.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -SettingsMetrics.labelInset),
                 empty.topAnchor.constraint(equalTo: host.topAnchor, constant: 12),
                 empty.bottomAnchor.constraint(equalTo: host.bottomAnchor, constant: -12),
-                host.heightAnchor.constraint(greaterThanOrEqualToConstant: 48)
+                host.heightAnchor.constraint(greaterThanOrEqualToConstant: SettingsMetrics.rowMinHeight)
             ])
             terminalListStack.addArrangedSubview(host)
             host.widthAnchor.constraint(equalTo: terminalListStack.widthAnchor).isActive = true
@@ -1174,7 +1208,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
         words.addArrangedSubview(command)
         if !bookmark.workingDirectory.isEmpty {
             let directory = NSTextField(labelWithString: bookmark.workingDirectory)
-            directory.font = Theme.mono(size: 11.5)
+            directory.font = Theme.mono(size: SettingsMetrics.detailSize)
             directory.textColor = SettingsContrast.mute
             directory.lineBreakMode = .byTruncatingMiddle
             directory.maximumNumberOfLines = 1
@@ -1231,11 +1265,11 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
             edit.heightAnchor.constraint(equalToConstant: 28),
             delete.widthAnchor.constraint(equalToConstant: 28),
             delete.heightAnchor.constraint(equalToConstant: 28),
-            line.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: 14),
-            line.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -14),
+            line.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: SettingsMetrics.labelInset),
+            line.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -SettingsMetrics.labelInset),
             line.topAnchor.constraint(equalTo: host.topAnchor, constant: 8),
             line.bottomAnchor.constraint(equalTo: host.bottomAnchor, constant: -8),
-            host.heightAnchor.constraint(greaterThanOrEqualToConstant: 48)
+            host.heightAnchor.constraint(greaterThanOrEqualToConstant: SettingsMetrics.rowMinHeight)
         ])
         return host
     }
@@ -1268,7 +1302,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
         let column = NSStackView()
         column.orientation = .vertical
         column.alignment = .leading
-        column.spacing = 10
+        column.spacing = SettingsMetrics.noteBelowCard
         column.translatesAutoresizingMaskIntoConstraints = false
         return column
     }
@@ -1313,13 +1347,15 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
         let heading = SettingsLabel(role: .section, text: title)
         heading.setAccessibilityIdentifier(id)
         let sub = SettingsLabel(role: .subtitle, text: subtitle)
-        column.addArrangedSubview(heading)
-        column.setCustomSpacing(SettingsLayout.titleToSubtitle, after: heading)
-        column.addArrangedSubview(sub)
-        column.setCustomSpacing(SettingsLayout.afterSubtitle, after: sub)
-        heading.widthAnchor.constraint(lessThanOrEqualTo: column.widthAnchor).isActive = true
-        sub.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
-        return sub
+        let headingHost = insetColumnItem(heading, wraps: false)
+        let subHost = insetColumnItem(sub, wraps: true)
+        column.addArrangedSubview(headingHost)
+        column.setCustomSpacing(SettingsLayout.titleToSubtitle, after: headingHost)
+        column.addArrangedSubview(subHost)
+        column.setCustomSpacing(SettingsLayout.afterSubtitle, after: subHost)
+        headingHost.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
+        subHost.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
+        return subHost
     }
 
     func addGroup(_ title: String, id: String? = nil, to column: NSStackView, after previous: NSView) {
@@ -1327,9 +1363,11 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
         if let id {
             label.setAccessibilityIdentifier(id)
         }
-        column.addArrangedSubview(label)
+        let host = insetColumnItem(label, wraps: false)
+        column.addArrangedSubview(host)
         column.setCustomSpacing(SettingsLayout.groupTop, after: previous)
-        column.setCustomSpacing(SettingsLayout.groupBottom, after: label)
+        column.setCustomSpacing(SettingsLayout.groupBottom, after: host)
+        host.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
     }
 
     func addCard(_ host: NSView, to column: NSStackView) {
@@ -1340,9 +1378,48 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
     @discardableResult
     func addNote(_ text: String, to column: NSStackView) -> NSView {
         let label = SettingsLabel(role: .note, text: text)
-        column.addArrangedSubview(label)
-        label.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
-        return label
+        let host = insetColumnItem(label, wraps: true)
+        column.addArrangedSubview(host)
+        host.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
+        return host
+    }
+
+    /// Full-width host. The label starts at the shared column, card left + 14.
+    func insetColumnItem(_ content: NSView, wraps: Bool) -> NSView {
+        let host = NSView()
+        host.translatesAutoresizingMaskIntoConstraints = false
+        content.translatesAutoresizingMaskIntoConstraints = false
+        host.addSubview(content)
+        var pins = [
+            content.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: SettingsMetrics.labelInset),
+            content.topAnchor.constraint(equalTo: host.topAnchor),
+            content.bottomAnchor.constraint(equalTo: host.bottomAnchor)
+        ]
+        if wraps {
+            pins.append(content.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -SettingsMetrics.labelInset))
+        } else {
+            pins.append(content.trailingAnchor.constraint(lessThanOrEqualTo: host.trailingAnchor, constant: -SettingsMetrics.labelInset))
+        }
+        NSLayoutConstraint.activate(pins)
+        return host
+    }
+
+    /// 232 pt slot. The control's right edge meets the slot's right edge.
+    func trailingColumn(containing control: NSView) -> NSView {
+        let column = NSView()
+        column.translatesAutoresizingMaskIntoConstraints = false
+        control.translatesAutoresizingMaskIntoConstraints = false
+        column.addSubview(control)
+        column.setContentHuggingPriority(.required, for: .horizontal)
+        column.setContentCompressionResistancePriority(.required, for: .horizontal)
+        NSLayoutConstraint.activate([
+            column.widthAnchor.constraint(equalToConstant: SettingsMetrics.trailingColumnWidth),
+            control.trailingAnchor.constraint(equalTo: column.trailingAnchor),
+            control.leadingAnchor.constraint(greaterThanOrEqualTo: column.leadingAnchor),
+            control.topAnchor.constraint(equalTo: column.topAnchor),
+            control.bottomAnchor.constraint(equalTo: column.bottomAnchor)
+        ])
+        return column
     }
 
     func makeCard(padded: Bool) -> (host: NSView, stack: NSStackView) {
@@ -1357,7 +1434,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
         stack.spacing = 0
         stack.translatesAutoresizingMaskIntoConstraints = false
         host.addSubview(stack)
-        let inset: CGFloat = padded ? 14 : 0
+        let inset: CGFloat = padded ? SettingsMetrics.labelInset : 0
         NSLayoutConstraint.activate([
             fill.leadingAnchor.constraint(equalTo: host.leadingAnchor),
             fill.trailingAnchor.constraint(equalTo: host.trailingAnchor),
@@ -1401,14 +1478,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
         if let detailView {
             words.addArrangedSubview(detailView)
         }
-        let spacer = NSView()
-        spacer.translatesAutoresizingMaskIntoConstraints = false
-        spacer.setContentHuggingPriority(NSLayoutConstraint.Priority(1), for: .horizontal)
-        spacer.setContentCompressionResistancePriority(NSLayoutConstraint.Priority(1), for: .horizontal)
-        control.translatesAutoresizingMaskIntoConstraints = false
-        control.setContentHuggingPriority(.required, for: .horizontal)
-        control.setContentCompressionResistancePriority(.required, for: .horizontal)
-        let line = NSStackView(views: [words, spacer, control])
+        let trail = trailingColumn(containing: control)
+        let line = NSStackView(views: [words, trail])
         line.orientation = .horizontal
         line.alignment = .centerY
         line.spacing = 12
@@ -1417,11 +1488,80 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
         words.setContentHuggingPriority(.defaultLow, for: .horizontal)
         words.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         NSLayoutConstraint.activate([
-            line.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: 14),
-            line.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -14),
+            line.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: SettingsMetrics.labelInset),
+            line.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -SettingsMetrics.labelInset),
             line.topAnchor.constraint(equalTo: host.topAnchor, constant: 8),
             line.bottomAnchor.constraint(equalTo: host.bottomAnchor, constant: -8),
-            host.heightAnchor.constraint(greaterThanOrEqualToConstant: 48)
+            host.heightAnchor.constraint(greaterThanOrEqualToConstant: SettingsMetrics.rowMinHeight)
+        ])
+        return host
+    }
+
+    /// Light, Dark, Hermes on the first row. Graphite, Paper, Nord on the second.
+    /// Each tile sits in its own host. Radio buttons in one superview are a group, and a
+    /// group cannot be all off, so Match System would otherwise leave a palette selected.
+    private func paletteRows(from choices: [SettingsThemeChoice]) -> [NSStackView] {
+        let split = 3
+        let groups = [Array(choices.prefix(split)), Array(choices.dropFirst(split))]
+        return groups.map { tiles in
+            let row = NSStackView()
+            row.orientation = .horizontal
+            row.alignment = .centerY
+            row.distribution = .fillEqually
+            row.spacing = SettingsMetrics.themeGutter
+            row.translatesAutoresizingMaskIntoConstraints = false
+            row.heightAnchor.constraint(equalToConstant: 102).isActive = true
+            for tile in tiles {
+                let host = NSView()
+                host.translatesAutoresizingMaskIntoConstraints = false
+                host.setContentHuggingPriority(.defaultLow, for: .horizontal)
+                host.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+                tile.translatesAutoresizingMaskIntoConstraints = false
+                tile.setContentHuggingPriority(.defaultLow, for: .horizontal)
+                tile.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+                host.addSubview(tile)
+                NSLayoutConstraint.activate([
+                    host.heightAnchor.constraint(equalToConstant: 102),
+                    tile.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+                    tile.trailingAnchor.constraint(equalTo: host.trailingAnchor),
+                    tile.topAnchor.constraint(equalTo: host.topAnchor),
+                    tile.bottomAnchor.constraint(equalTo: host.bottomAnchor)
+                ])
+                row.addArrangedSubview(host)
+            }
+            return row
+        }
+    }
+
+    /// Inside the padded Theme card, so this row is not inset a second time.
+    private func matchSystemRow() -> NSView {
+        let host = NSView()
+        host.translatesAutoresizingMaskIntoConstraints = false
+        let swatch = MatchSystemSwatch()
+        swatch.translatesAutoresizingMaskIntoConstraints = false
+        let title = SettingsLabel(role: .rowTitle, text: "Match System")
+        let detail = SettingsLabel(role: .detail, text: "Follows the macOS appearance.")
+        let words = NSStackView(views: [title, detail])
+        words.orientation = .vertical
+        words.alignment = .leading
+        words.spacing = 2
+        words.translatesAutoresizingMaskIntoConstraints = false
+        words.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        words.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let trail = trailingColumn(containing: matchSystemToggle)
+        let line = NSStackView(views: [swatch, words, trail])
+        line.orientation = .horizontal
+        line.alignment = .centerY
+        line.spacing = SettingsMetrics.themeGutter
+        line.translatesAutoresizingMaskIntoConstraints = false
+        host.addSubview(line)
+        NSLayoutConstraint.activate([
+            swatch.widthAnchor.constraint(equalToConstant: SettingsMetrics.matchSwatchWidth),
+            swatch.heightAnchor.constraint(equalToConstant: SettingsMetrics.matchSwatchHeight),
+            line.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+            line.trailingAnchor.constraint(equalTo: host.trailingAnchor),
+            line.topAnchor.constraint(equalTo: host.topAnchor),
+            line.bottomAnchor.constraint(equalTo: host.bottomAnchor)
         ])
         return host
     }
@@ -1603,11 +1743,11 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
         label.translatesAutoresizingMaskIntoConstraints = false
         host.addSubview(label)
         NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: 14),
-            label.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -14),
-            label.topAnchor.constraint(equalTo: host.topAnchor, constant: 14),
-            label.bottomAnchor.constraint(equalTo: host.bottomAnchor, constant: -14),
-            host.heightAnchor.constraint(greaterThanOrEqualToConstant: 48)
+            label.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: SettingsMetrics.labelInset),
+            label.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -SettingsMetrics.labelInset),
+            label.topAnchor.constraint(equalTo: host.topAnchor, constant: SettingsMetrics.labelInset),
+            label.bottomAnchor.constraint(equalTo: host.bottomAnchor, constant: -SettingsMetrics.labelInset),
+            host.heightAnchor.constraint(greaterThanOrEqualToConstant: SettingsMetrics.rowMinHeight)
         ])
         return host
     }
@@ -1654,11 +1794,11 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
         words.setContentHuggingPriority(.defaultLow, for: .horizontal)
         words.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         NSLayoutConstraint.activate([
-            line.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: 14),
-            line.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -14),
+            line.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: SettingsMetrics.labelInset),
+            line.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -SettingsMetrics.labelInset),
             line.topAnchor.constraint(equalTo: host.topAnchor, constant: 8),
             line.bottomAnchor.constraint(equalTo: host.bottomAnchor, constant: -8),
-            host.heightAnchor.constraint(greaterThanOrEqualToConstant: 48)
+            host.heightAnchor.constraint(greaterThanOrEqualToConstant: SettingsMetrics.rowMinHeight)
         ])
         return host
     }
@@ -1755,6 +1895,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
         let current = settings.settings
         applying = true
         let selected = ThemeChoice.current(appearance: current.appearance, colorTheme: current.colorTheme)
+        matchSystemToggle.state = selected == .system ? .on : .off
+        matchSystemToggle.needsDisplay = true
         for choice in themeChoiceButtons {
             choice.state = choice.themeChoice == selected ? .on : .off
             choice.refreshAccessibility()
@@ -1863,6 +2005,29 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate, NSTe
             $0.colorTheme = choice.colorTheme
         }
         AppearanceController.apply(choice.appearance, colorTheme: choice.colorTheme)
+        NotificationCenter.default.post(name: .wyvernSettingsDidChange, object: settings)
+        reloadFromStore()
+    }
+
+    /// On follows the macOS appearance. Off freezes the appearance that is on screen.
+    @objc private func matchSystemChanged() {
+        guard !applying else { return }
+        if matchSystemToggle.state == .on {
+            settings.update {
+                $0.appearance = .system
+                $0.colorTheme = .standard
+            }
+            AppearanceController.apply(.system, colorTheme: .standard)
+        } else {
+            let names: [NSAppearance.Name] = [.darkAqua, .aqua]
+            let dark = NSApp.effectiveAppearance.bestMatch(from: names) == .darkAqua
+            let appearance: AppearancePreference = dark ? .dark : .light
+            settings.update {
+                $0.appearance = appearance
+                $0.colorTheme = .standard
+            }
+            AppearanceController.apply(appearance, colorTheme: .standard)
+        }
         NotificationCenter.default.post(name: .wyvernSettingsDidChange, object: settings)
         reloadFromStore()
     }
@@ -2263,7 +2428,7 @@ private final class SettingsNavButton: NSButton {
         title = pane.title
         isBordered = false
         focusRingType = .none
-        font = Theme.font(size: 12.5)
+        font = Theme.font(size: SettingsMetrics.sidebarLabelSize)
         setAccessibilityIdentifier("wyvern.settings.nav.\(pane.navID)")
         setAccessibilityLabel(pane.title)
     }
@@ -2312,15 +2477,27 @@ private final class SettingsNavButton: NSButton {
             Theme.fillRaisedTab(top: Theme.tabA1, bottom: Theme.tabA2, path: path, in: bounds)
         }
         let ink = chosen ? Theme.text : SettingsContrast.mute
-        let glyph = NSRect(x: 9, y: bounds.midY - 7, width: 14, height: 14)
+        let glyphSide = SettingsMetrics.sidebarGlyph
+        let glyph = NSRect(
+            x: SettingsMetrics.sidebarInset,
+            y: bounds.midY - glyphSide / 2,
+            width: glyphSide,
+            height: glyphSide
+        )
         IconDrawing.stroke(pane.glyph, in: glyph, color: ink)
-        let font = Theme.font(size: 12.5, weight: chosen ? .semibold : .regular)
+        let font = Theme.font(size: SettingsMetrics.sidebarLabelSize, weight: chosen ? .semibold : .regular)
         let text = NSAttributedString(string: title, attributes: [
             .font: font,
             .foregroundColor: ink
         ])
         let size = text.size()
-        let rect = NSRect(x: 32, y: bounds.midY - size.height / 2, width: max(0, bounds.width - 40), height: size.height)
+        let labelX = SettingsMetrics.sidebarInset + glyphSide + SettingsMetrics.sidebarGlyphGap
+        let rect = NSRect(
+            x: labelX,
+            y: bounds.midY - size.height / 2,
+            width: max(0, bounds.width - labelX - SettingsMetrics.sidebarInset),
+            height: size.height
+        )
         text.draw(with: rect, options: [.usesLineFragmentOrigin])
         if window?.firstResponder === self {
             Theme.accent.setStroke()
@@ -2415,49 +2592,49 @@ final class SettingsLabel: NSTextField {
         switch role {
         case .section:
             displayed = plain
-            size = 20
+            size = SettingsMetrics.paneTitleSize
             weight = .bold
             color = Theme.text
-            kern = -0.2
+            kern = 0
         case .subtitle:
             displayed = plain
-            size = 12.5
+            size = SettingsMetrics.detailSize
             weight = .regular
             color = SettingsContrast.mute
             kern = 0
         case .group:
             displayed = plain.uppercased()
-            size = 11
+            size = SettingsMetrics.groupLabelSize
             weight = .semibold
             color = SettingsContrast.mute
-            kern = 0.55
+            kern = SettingsMetrics.groupLabelKern
         case .headerTitle:
             displayed = plain
-            size = 13
+            size = SettingsMetrics.bodySize
             weight = .bold
             color = Theme.text
             kern = 0
         case .headerSubtitle:
             displayed = plain
-            size = 11
+            size = SettingsMetrics.groupLabelSize
             weight = .regular
             color = SettingsContrast.mute
             kern = 0
         case .rowTitle:
             displayed = plain
-            size = 13
+            size = SettingsMetrics.bodySize
             weight = .semibold
             color = Theme.text
             kern = 0
         case .detail:
             displayed = plain
-            size = 11.5
+            size = SettingsMetrics.detailSize
             weight = .regular
             color = SettingsContrast.mute
             kern = 0
         case .note:
             displayed = plain
-            size = 12
+            size = SettingsMetrics.detailSize
             weight = .regular
             color = SettingsContrast.mute
             kern = 0
@@ -2532,6 +2709,11 @@ private final class SettingsCardFill: NSView {
 
 @MainActor
 final class SettingsHairline: NSView {
+    /// Distance from each end of this view. Padded cards pass 0; the card inset is already 14.
+    var inset: CGFloat = SettingsMetrics.hairlineInset {
+        didSet { needsDisplay = true }
+    }
+
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         setContentHuggingPriority(.required, for: .vertical)
@@ -2548,13 +2730,14 @@ final class SettingsHairline: NSView {
     }
 
     override var intrinsicContentSize: NSSize {
-        NSSize(width: NSView.noIntrinsicMetric, height: 2)
+        NSSize(width: NSView.noIntrinsicMetric, height: SettingsMetrics.hairlineThickness)
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        let width = SettingsContrast.lineWidth
+        let width = SettingsMetrics.hairlineThickness
         Theme.line.setFill()
-        NSRect(x: 14, y: bounds.midY - width / 2, width: max(0, bounds.width - 28), height: width).fill()
+        let span = max(0, bounds.width - inset * 2)
+        NSRect(x: inset, y: bounds.midY - width / 2, width: span, height: width).fill()
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -2573,7 +2756,7 @@ final class SettingsFieldFrame: NSView {
         field.isBezeled = false
         field.drawsBackground = false
         field.focusRingType = .none
-        field.font = Theme.mono(size: 12.5)
+        field.font = Theme.mono(size: SettingsMetrics.detailSize)
         field.textColor = Theme.text
         field.usesSingleLineMode = true
         field.cell?.wraps = false
@@ -2664,6 +2847,44 @@ final class SettingsSwitch: NSSwitch {
         if responds(to: NSSelectorFromString("setContentTintColor:")) {
             setValue(Theme.accentFill, forKey: "contentTintColor")
         }
+    }
+}
+
+/// Split light/dark thumb for the Match System row. No sun or moon glyph.
+@MainActor
+private final class MatchSystemSwatch: NSView {
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: SettingsMetrics.matchSwatchWidth, height: SettingsMetrics.matchSwatchHeight)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let clip = NSBezierPath(
+            roundedRect: bounds,
+            xRadius: SettingsMetrics.matchSwatchRadius,
+            yRadius: SettingsMetrics.matchSwatchRadius
+        )
+        NSGraphicsContext.saveGraphicsState()
+        clip.addClip()
+        let left = NSRect(x: bounds.minX, y: bounds.minY, width: bounds.width / 2, height: bounds.height)
+        let right = NSRect(x: bounds.midX, y: bounds.minY, width: bounds.width / 2, height: bounds.height)
+        fillHalf(left, page: ThemeTokens.light.page, bar: ThemeTokens.light.bar1)
+        fillHalf(right, page: ThemeTokens.dark.page, bar: ThemeTokens.dark.bar1)
+        NSGraphicsContext.restoreGraphicsState()
+        Theme.line.setStroke()
+        clip.lineWidth = SettingsMetrics.hairlineThickness
+        clip.stroke()
+    }
+
+    private func fillHalf(_ rect: NSRect, page: String, bar: String) {
+        Theme.color(hex: page).setFill()
+        rect.fill()
+        Theme.color(hex: bar).setFill()
+        NSRect(x: rect.minX, y: rect.maxY - 8, width: rect.width, height: 8).fill()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
     }
 }
 
@@ -2765,7 +2986,7 @@ private final class SettingsThemeChoice: SettingsRadio {
         }
         ring.stroke()
         let ink = state == .on ? Theme.accent : Theme.text
-        let font = Theme.font(size: 12, weight: .semibold)
+        let font = Theme.font(size: SettingsMetrics.detailSize, weight: .semibold)
         let text = NSAttributedString(string: title, attributes: [
             .font: font,
             .foregroundColor: ink
@@ -2931,7 +3152,7 @@ private final class SettingsNetPreview: NSView {
             color: SettingsContrast.mute
         )
         let sample = NSAttributedString(string: "example.com", attributes: [
-            .font: Theme.mono(size: 11.5),
+            .font: Theme.mono(size: SettingsMetrics.previewSampleSize),
             .foregroundColor: SettingsContrast.mute
         ])
         let sampleSize = sample.size()
@@ -2993,7 +3214,7 @@ private class SettingsPopUpButton: NSPopUpButton {
         isBordered = false
         bezelStyle = .regularSquare
         focusRingType = .none
-        font = Theme.font(size: 12.5, weight: .semibold)
+        font = Theme.font(size: SettingsMetrics.bodySize, weight: .semibold)
         if let popupCell = cell as? NSPopUpButtonCell {
             popupCell.bezelStyle = .regularSquare
             popupCell.isBordered = false
@@ -3005,7 +3226,7 @@ private class SettingsPopUpButton: NSPopUpButton {
     }
 
     override var intrinsicContentSize: NSSize {
-        let font = self.font ?? Theme.font(size: 12.5, weight: .semibold)
+        let font = self.font ?? Theme.font(size: SettingsMetrics.bodySize, weight: .semibold)
         let text = ((titleOfSelectedItem ?? title) as NSString).size(withAttributes: [.font: font])
         return NSSize(width: ceil(text.width) + 12 + 8 + 10 + 12, height: 28)
     }
@@ -3035,7 +3256,7 @@ private class SettingsPopUpButton: NSPopUpButton {
         Theme.fieldLine.setStroke()
         path.lineWidth = SettingsContrast.lineWidth
         path.stroke()
-        let font = self.font ?? Theme.font(size: 12.5, weight: .semibold)
+        let font = self.font ?? Theme.font(size: SettingsMetrics.bodySize, weight: .semibold)
         let label = titleOfSelectedItem ?? title
         let rendered = NSAttributedString(string: label, attributes: [
             .font: font,

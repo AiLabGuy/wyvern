@@ -3,6 +3,7 @@
 
 import AppKit
 import WyvernCore
+import CoreText
 
 /// Shared geometry for the Graphite Depth window. The tab strip and the toolbar are separate rows.
 enum MonoMetrics {
@@ -128,6 +129,19 @@ enum Theme {
 
     static func mono(size: CGFloat, weight: NSFont.Weight = .regular) -> NSFont {
         NSFont.monospacedSystemFont(ofSize: size, weight: weight)
+    }
+
+    /// Monospaced system font with tabular digits.
+    static func tabularMono(size: CGFloat, weight: NSFont.Weight = .regular) -> NSFont {
+        let base = NSFont.monospacedSystemFont(ofSize: size, weight: weight)
+        let settings: [NSFontDescriptor.FeatureKey: Int] = [
+            .typeIdentifier: Int(kNumberSpacingType),
+            .selectorIdentifier: Int(kMonospacedNumbersSelector)
+        ]
+        let descriptor = base.fontDescriptor.addingAttributes([
+            .featureSettings: [settings]
+        ])
+        return NSFont(descriptor: descriptor, size: size) ?? base
     }
 
     static func color(hex: String, alpha: CGFloat = 1) -> NSColor {
@@ -481,14 +495,14 @@ final class DepthButton: NSButton {
 
     /// Settings rows, Import, and the network-health Trace button. Shorter than a setup action.
     func applySettingsStyle() {
-        controlHeight = 28
-        font = Theme.font(size: 12.5, weight: .semibold)
+        controlHeight = SettingsMetrics.controlHeight
+        font = Theme.font(size: SettingsMetrics.buttonSize, weight: .semibold)
     }
 }
 
 /// Settings Import buttons and the same 28pt secondary buttons elsewhere.
 @MainActor
 func styleSettingsButton(_ button: DepthButton) {
-    button.controlHeight = 28
-    button.font = Theme.font(size: 12.5, weight: .semibold)
+    button.controlHeight = SettingsMetrics.controlHeight
+    button.font = Theme.font(size: SettingsMetrics.buttonSize, weight: .semibold)
 }

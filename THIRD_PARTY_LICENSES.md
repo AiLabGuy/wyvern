@@ -1,6 +1,6 @@
 # Third-party licenses
 
-The app icon (assets/icon: wyvern-icon.svg, wyvern-icon-small.svg and their PNG renders, bundled as AppIcon.icns) is licensed CC-BY-4.0 by Wyvern Browser contributors; no trademark rights are granted. Created with Grok. Provenance is in ASSETS.md and the full license text is in LICENSES/CC-BY-4.0.txt. See TRADEMARKS.md.
+The default app icon (assets/icon: wyvern-wings-icon.svg, wyvern-wings-icon-macos.svg and their PNG renders, bundled as AppIcon.icns) is original art licensed CC-BY-4.0 by Wyvern Browser contributors; no trademark rights are granted. The earlier wyvern icon (assets/icon: wyvern-icon.svg, wyvern-icon-small.svg and their PNG renders), which the alternate Dock icons derive from, is licensed CC-BY-4.0 by Wyvern Browser contributors and was created with Grok. Provenance is in ASSETS.md and the full license text is in LICENSES/CC-BY-4.0.txt. See TRADEMARKS.md.
 
 ## SwiftTerm
 

@@ -343,7 +343,7 @@ final class NetworkHealthTests: XCTestCase {
         XCTAssertEqual(deliveries, snapshots.count)
         XCTAssertGreaterThan(deliveries, 0)
 
-        clock.advance(by: 1)
+        clock.advance(by: 2)
         XCTAssertEqual(service.currentSnapshot.state, .fair)
         XCTAssertEqual(service.currentSnapshot.samples.count, 2)
         XCTAssertEqual(
@@ -364,36 +364,35 @@ final class NetworkHealthTests: XCTestCase {
         XCTAssertNil(service.currentSnapshot.protocolName)
     }
 
-    func testVisibilityGraceStopsProbingAfterThirtySeconds() {
+    func testHiddenWindowStopsProbingImmediately() {
         let clock = ManualClock(now: Date(timeIntervalSince1970: 100_000))
         let icmp = FakeProber(kind: .icmp)
         let service = makeService(clock: clock, icmp: icmp, tcp: FakeProber(kind: .tcp(port: 443)))
         service.start(host: "docs.example.org", scheme: "https")
         service.visibilityChanged(visible: false)
         clock.advance(by: 29)
-        XCTAssertEqual(icmp.calls.count, 30)
-        clock.advance(by: 1)
-        XCTAssertEqual(icmp.calls.count, 30)
+        XCTAssertEqual(icmp.calls.count, 1)
         clock.advance(by: 10)
-        XCTAssertEqual(icmp.calls.count, 30)
+        XCTAssertEqual(icmp.calls.count, 1)
 
         service.visibilityChanged(visible: true)
-        XCTAssertEqual(icmp.calls.count, 31)
+        XCTAssertEqual(icmp.calls.count, 2)
         clock.advance(by: 2)
-        XCTAssertEqual(icmp.calls.count, 33)
+        XCTAssertEqual(icmp.calls.count, 3)
     }
 
-    func testShowingTheWindowBeforeGraceEndsKeepsProbing() {
+    func testShowingTheWindowResumesProbing() {
         let clock = ManualClock(now: Date(timeIntervalSince1970: 110_000))
         let icmp = FakeProber(kind: .icmp)
         let service = makeService(clock: clock, icmp: icmp, tcp: FakeProber(kind: .tcp(port: 443)))
         service.start(host: "docs.example.org", scheme: "https")
         service.visibilityChanged(visible: false)
         clock.advance(by: 10)
-        XCTAssertEqual(icmp.calls.count, 11)
+        XCTAssertEqual(icmp.calls.count, 1)
         service.visibilityChanged(visible: true)
-        clock.advance(by: 25)
-        XCTAssertEqual(icmp.calls.count, 36)
+        XCTAssertEqual(icmp.calls.count, 2)
+        clock.advance(by: 2)
+        XCTAssertEqual(icmp.calls.count, 3)
     }
 
     func testEnabledFlagStopsAndResumesProbing() {
@@ -431,7 +430,7 @@ final class NetworkHealthTests: XCTestCase {
             }
         }
         service.start(host: "docs.example.org", scheme: "https")
-        clock.advance(by: 3)
+        clock.advance(by: 4)
         XCTAssertEqual(service.currentSnapshot.state, .offline)
         XCTAssertEqual(service.currentSnapshot.stats.lossPercent, 100, accuracy: 0.000_001)
         XCTAssertEqual(announced, [.poor, .offline])
@@ -474,11 +473,11 @@ final class NetworkHealthTests: XCTestCase {
         tcp.outcome = .response(rtt: ms(20), resolvedIP: nil)
         let service = makeService(clock: clock, icmp: icmp, tcp: tcp)
         service.start(host: "docs.example.org", scheme: "https")
-        clock.advance(by: 2)
+        clock.advance(by: 4)
         XCTAssertEqual(icmp.calls.count, 3)
         XCTAssertEqual(tcp.calls.count, 1)
         XCTAssertEqual(service.currentSnapshot.probeKind, .tcp(port: 443))
-        clock.advance(by: 1)
+        clock.advance(by: 2)
         XCTAssertEqual(icmp.calls.count, 3)
         XCTAssertEqual(tcp.calls.count, 2)
         XCTAssertTrue(tcp.calls.allSatisfy { $0.host == "docs.example.org" })
@@ -492,10 +491,10 @@ final class NetworkHealthTests: XCTestCase {
         tcp.outcome = .timeout(resolvedIP: nil)
         let service = makeService(clock: clock, icmp: icmp, tcp: tcp)
         service.start(host: "docs.example.org", scheme: "https")
-        clock.advance(by: 2)
+        clock.advance(by: 4)
         XCTAssertEqual(tcp.calls.count, 1)
         XCTAssertEqual(service.currentSnapshot.probeKind, .icmp)
-        clock.advance(by: 1)
+        clock.advance(by: 2)
         XCTAssertEqual(icmp.calls.count, 4)
         XCTAssertEqual(tcp.calls.count, 1)
     }

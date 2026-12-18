@@ -31,15 +31,33 @@ final class FaviconService {
             .appendingPathComponent(AppInfo.faviconCacheDirectoryName, isDirectory: true)
     }
 
-    func image(for url: URL) async -> NSImage? {
-        let generation = generation
+    /// Memory and disk only. Does not open a request.
+    func cachedImage(for url: URL) -> NSImage? {
         if let cached = memory[url] {
             return cached
         }
         if let stored = readDisk(url) {
-            guard generation == self.generation else { return nil }
             memory[url] = stored
             return stored
+        }
+        return nil
+    }
+
+    /// Cache only, never a request. Tries the host's /favicon.ico (memory, then disk), then any
+    /// icon already loaded this session for the same host (FaviconPolicy keeps icons same-origin).
+    func cachedImage(forHost host: String) -> NSImage? {
+        let key = host.lowercased()
+        guard !key.isEmpty else { return nil }
+        if let fallback = FaviconPolicy.fallback(host: key), let image = cachedImage(for: fallback) {
+            return image
+        }
+        return memory.first(where: { $0.key.host?.lowercased() == key })?.value
+    }
+
+    func image(for url: URL) async -> NSImage? {
+        let generation = generation
+        if let cached = cachedImage(for: url) {
+            return cached
         }
         guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
             return nil

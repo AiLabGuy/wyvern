@@ -6,4 +6,5 @@ It uses Apple system frameworks only.
 
 Wyvern Browser uses the system WKWebView and bundles no Chromium, CEF, or Electron.
 
-The app icon (assets/icon/*) is licensed CC-BY-4.0 by Wyvern Browser contributors, with no trademark rights granted. Created with Grok. See ASSETS.md and TRADEMARKS.md.
+The default app icon (assets/icon/wyvern-wings-icon*) is original art licensed CC-BY-4.0 by Wyvern Browser contributors, with no trademark rights granted. The earlier wyvern icon (assets/icon/wyvern-icon*), which the alternate Dock icons derive from, is CC-BY-4.0 and was created with Grok. See ASSETS.md and TRADEMARKS.md.
+Icon variants Graphite, Hermes, Neon, Ink, Cobalt, Porcelain, and Slate are CC-BY-4.0, © 2026 Wyvern Browser contributors, derived from the Wyvern icon. See ASSETS.md.

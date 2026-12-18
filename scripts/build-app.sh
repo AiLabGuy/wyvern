@@ -88,6 +88,9 @@ rm -rf "$app_path"
 mkdir -p "$app_path/Contents/MacOS" "$app_path/Contents/Resources"
 cp "$bin_path" "$app_path/Contents/MacOS/${EXECUTABLE_NAME}"
 chmod 755 "$app_path/Contents/MacOS/${EXECUTABLE_NAME}"
+# Drop debug symbols so the shipped binary carries no build-machine paths
+# (for example the builder's home folder). The .dSYM stays in .build.
+strip -S "$app_path/Contents/MacOS/${EXECUTABLE_NAME}"
 if [[ -z "${WYVERN_GIT_COMMIT:-}" ]]; then
   WYVERN_GIT_COMMIT="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || true)"
 fi

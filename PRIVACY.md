@@ -13,7 +13,7 @@ Wyvern Browser contacts the network for these reasons:
 - optional network-health probes to the host of the visible tab (ICMP echo, then TCP connect on port 443 or 80)
 - a manual update check that you start from the app menu or Settings
 
-Network-health probes run about once a second while the window is visible, plus 30 seconds after it hides. Samples stay in an in-memory 60-second window and are not written to disk. No third-party endpoint is contacted. Settings can turn the feature off.
+Network-health probes run about every 2 seconds while the window is visible, and stop when the window is hidden. Samples stay in an in-memory 60-second window and are not written to disk. No third-party endpoint is contacted. Settings can turn the feature off.
 
 Update checks run only after you click Check for Updates…. They contact only the update source shown in Settings > Updates (and, for the download, the host its feed names), over HTTPS, with no cookies. Builds compiled with the developer updater flag may also use a private-network HTTP source; release builds cannot. The app never stores a token. A custom update source and its public key are kept in this Mac's user defaults.
 

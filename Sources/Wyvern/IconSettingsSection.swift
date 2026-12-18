@@ -20,9 +20,9 @@ class IconSettingsSection: NSObject {
         guard let anchor = column.arrangedSubviews.last else { return }
         pane.addGroup("Icons", id: "wyvern.settings.section.icons", to: column, after: anchor)
 
-        styleRow.orientation = .horizontal
-        styleRow.alignment = .centerY
-        styleRow.distribution = .fillEqually
+        styleRow.orientation = .vertical
+        styleRow.alignment = .leading
+        styleRow.distribution = .fill
         styleRow.spacing = 8
         styleRow.translatesAutoresizingMaskIntoConstraints = false
         rebuildStyleButtons()
@@ -66,7 +66,10 @@ class IconSettingsSection: NSObject {
         hostFrame.field.setAccessibilityIdentifier("wyvern.settings.icons.host")
         hostFrame.field.setAccessibilityLabel("Site host")
         hostFrame.translatesAutoresizingMaskIntoConstraints = false
-        hostFrame.widthAnchor.constraint(equalToConstant: 180).isActive = true
+        let hostWidth = hostFrame.widthAnchor.constraint(equalToConstant: 180)
+        hostWidth.priority = .defaultHigh
+        hostWidth.isActive = true
+        hostFrame.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let hostChoose = DepthButton(title: "Choose…", kind: .secondary)
         styleSettingsButton(hostChoose)
         hostChoose.target = self
@@ -78,6 +81,8 @@ class IconSettingsSection: NSObject {
         cluster.alignment = .centerY
         cluster.spacing = 8
         cluster.translatesAutoresizingMaskIntoConstraints = false
+        cluster.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        cluster.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let sites = pane.makeCard(padded: false)
         pane.span(pane.makeRow(
             title: "Site tab icon",
@@ -177,24 +182,48 @@ class IconSettingsSection: NSObject {
             (.default, "Default"),
             (.graphite, "Graphite"),
             (.hermes, "Hermes"),
-            (.neon, "Neon")
+            (.neon, "Neon"),
+            (.ink, "Ink"),
+            (.cobalt, "Cobalt"),
+            (.porcelain, "Porcelain"),
+            (.slate, "Slate")
         ]
         if case .custom = IconController.shared.library.appIcon {
             kinds.append((nil, "Custom"))
         }
-        for (style, title) in kinds {
-            let button = IconStyleChoice(title: title, style: style)
-            button.target = self
-            button.action = #selector(stylePicked(_:))
-            if let style {
-                button.icon = IconController.bundledStyleImage(style)
-                button.setAccessibilityIdentifier("wyvern.settings.icons.style.\(style.rawValue)")
-            } else if let url = IconController.shared.library.customAppIconURL() {
-                button.icon = NSImage(contentsOf: url)
-                button.setAccessibilityIdentifier("wyvern.settings.icons.style.custom")
+        let columns = 4
+        var index = 0
+        while index < kinds.count {
+            let row = NSStackView()
+            row.orientation = .horizontal
+            row.alignment = .centerY
+            row.distribution = .fillEqually
+            row.spacing = 8
+            row.translatesAutoresizingMaskIntoConstraints = false
+            let end = min(index + columns, kinds.count)
+            for (style, title) in kinds[index..<end] {
+                let button = IconStyleChoice(title: title, style: style)
+                button.target = self
+                button.action = #selector(stylePicked(_:))
+                if let style {
+                    button.icon = IconController.bundledStyleImage(style)
+                    button.setAccessibilityIdentifier("wyvern.settings.icons.style.\(style.rawValue)")
+                } else if let url = IconController.shared.library.customAppIconURL() {
+                    button.icon = NSImage(contentsOf: url)
+                    button.setAccessibilityIdentifier("wyvern.settings.icons.style.custom")
+                }
+                row.addArrangedSubview(button)
+                styleButtons.append(button)
             }
-            styleRow.addArrangedSubview(button)
-            styleButtons.append(button)
+            let short = columns - (end - index)
+            for _ in 0..<short {
+                let spacer = NSView()
+                spacer.translatesAutoresizingMaskIntoConstraints = false
+                row.addArrangedSubview(spacer)
+            }
+            styleRow.addArrangedSubview(row)
+            row.widthAnchor.constraint(equalTo: styleRow.widthAnchor).isActive = true
+            index = end
         }
         refreshStyleSelection()
     }

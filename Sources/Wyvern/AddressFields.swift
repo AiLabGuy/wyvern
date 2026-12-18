@@ -133,7 +133,7 @@ final class SearchField: NSView, NSTextFieldDelegate {
             suggestions.dismiss()
             return
         }
-        suggestions.update(suggestionProvider(textField.stringValue), anchor: self)
+        suggestions.update(suggestionProvider(textField.stringValue), query: textField.stringValue, anchor: self)
     }
 
     @objc private func submit() {
@@ -643,7 +643,7 @@ final class AddressBarField: NSView, NSTextFieldDelegate {
             return
         }
         let items = suggestionProvider?(typed) ?? []
-        suggestions.update(items, anchor: self)
+        suggestions.update(items, query: typed, anchor: self)
     }
 
     /// Return submits the field editor's string, then ends editing. Escape reverts. A click away only ends editing.

@@ -48,12 +48,15 @@ final class BlockListSettingsPane: NSObject, NSTextFieldDelegate {
     private let compileNote = NSTextField(wrappingLabelWithString: "")
     private var listsHost: NSView?
     private var allowHost: NSView?
+    private var masterHost: NSView?
+    private var listsHeaderView: NSView?
+    private var compileNoteHost: NSView?
 
     func makeColumn(using owner: SettingsWindowController) -> NSStackView {
         self.owner = owner
         let column = owner.makeColumn()
         column.detachesHiddenViews = true
-        let subtitle = owner.addSection(
+        _ = owner.addSection(
             "Block List",
             id: "wyvern.settings.section.blockList",
             subtitle: "Block ads and trackers with filter lists. Pause on sites you trust.",
@@ -70,10 +73,11 @@ final class BlockListSettingsPane: NSObject, NSTextFieldDelegate {
         configureReloadNote()
         column.addArrangedSubview(reloadNoteHost)
         reloadNoteHost.isHidden = true
+        masterHost = master.host
 
         let listsHeader = listsHeaderRow()
+        listsHeaderView = listsHeader
         column.addArrangedSubview(listsHeader)
-        column.setCustomSpacing(SettingsLayout.groupTop, after: subtitle)
         column.setCustomSpacing(SettingsLayout.groupBottom, after: listsHeader)
         listsHeader.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
 
@@ -105,15 +109,18 @@ final class BlockListSettingsPane: NSObject, NSTextFieldDelegate {
         allowStack.widthAnchor.constraint(equalTo: allowed.stack.widthAnchor).isActive = true
         owner.addCard(allowed.host, to: column)
 
-        compileNote.font = Theme.font(size: 11.5)
+        compileNote.font = Theme.font(size: SettingsMetrics.detailSize)
         compileNote.textColor = Theme.danger
         compileNote.maximumNumberOfLines = 4
         compileNote.isSelectable = false
-        compileNote.isHidden = true
         compileNote.setAccessibilityIdentifier("wyvern.settings.blocklist.status")
-        column.addArrangedSubview(compileNote)
-        compileNote.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
+        let compileHost = owner.insetColumnItem(compileNote, wraps: true)
+        compileHost.isHidden = true
+        compileNoteHost = compileHost
+        column.addArrangedSubview(compileHost)
+        compileHost.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
 
+        pinListsHeaderSpacing()
         reload(rulesChanged: false)
         return column
     }
@@ -451,7 +458,7 @@ final class BlockListSettingsPane: NSObject, NSTextFieldDelegate {
         name.lineBreakMode = .byTruncatingTail
         let statusText = statusLine(source, updating: showSpinner)
         let status = NSTextField(labelWithString: statusText.text)
-        status.font = Theme.font(size: 11.5)
+        status.font = Theme.font(size: SettingsMetrics.detailSize)
         status.textColor = SettingsContrast.mute
         status.lineBreakMode = .byTruncatingTail
         status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -536,8 +543,8 @@ final class BlockListSettingsPane: NSObject, NSTextFieldDelegate {
             icon.heightAnchor.constraint(equalToConstant: 16),
             spinner.widthAnchor.constraint(equalToConstant: 10),
             spinner.heightAnchor.constraint(equalToConstant: 10),
-            line.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: 14),
-            line.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -14),
+            line.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: SettingsMetrics.labelInset),
+            line.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -SettingsMetrics.labelInset),
             line.topAnchor.constraint(equalTo: host.topAnchor, constant: 8),
             line.bottomAnchor.constraint(equalTo: host.bottomAnchor, constant: -8),
             host.heightAnchor.constraint(greaterThanOrEqualToConstant: 56)
@@ -595,7 +602,7 @@ final class BlockListSettingsPane: NSObject, NSTextFieldDelegate {
         name.lineBreakMode = .byTruncatingMiddle
         name.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let meta = NSTextField(labelWithString: "Paused · added \(BlockListDates.monthDay(entry.added))")
-        meta.font = Theme.font(size: 11.5)
+        meta.font = Theme.font(size: SettingsMetrics.detailSize)
         meta.textColor = SettingsContrast.mute
         meta.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
         let spacer = NSView()
@@ -617,8 +624,8 @@ final class BlockListSettingsPane: NSObject, NSTextFieldDelegate {
             icon.heightAnchor.constraint(equalToConstant: 16),
             remove.widthAnchor.constraint(equalToConstant: 18),
             remove.heightAnchor.constraint(equalToConstant: 18),
-            line.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: 14),
-            line.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -14),
+            line.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: SettingsMetrics.labelInset),
+            line.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -SettingsMetrics.labelInset),
             line.topAnchor.constraint(equalTo: host.topAnchor),
             line.bottomAnchor.constraint(equalTo: host.bottomAnchor),
             host.heightAnchor.constraint(equalToConstant: 40)
@@ -631,7 +638,7 @@ final class BlockListSettingsPane: NSObject, NSTextFieldDelegate {
         let host = NSView()
         host.translatesAutoresizingMaskIntoConstraints = false
         let label = NSTextField(labelWithString: "Removed \(hostName) ·")
-        label.font = Theme.font(size: 11.5)
+        label.font = Theme.font(size: SettingsMetrics.detailSize)
         label.textColor = SettingsContrast.mute
         let undo = AccentLinkButton()
         undo.linkTitle = "Undo"
@@ -646,8 +653,8 @@ final class BlockListSettingsPane: NSObject, NSTextFieldDelegate {
         row.translatesAutoresizingMaskIntoConstraints = false
         host.addSubview(row)
         NSLayoutConstraint.activate([
-            row.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: 14),
-            row.trailingAnchor.constraint(lessThanOrEqualTo: host.trailingAnchor, constant: -14),
+            row.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: SettingsMetrics.labelInset),
+            row.trailingAnchor.constraint(lessThanOrEqualTo: host.trailingAnchor, constant: -SettingsMetrics.labelInset),
             row.centerYAnchor.constraint(equalTo: host.centerYAnchor),
             host.heightAnchor.constraint(equalToConstant: 32)
         ])
@@ -664,27 +671,25 @@ final class BlockListSettingsPane: NSObject, NSTextFieldDelegate {
         words.spacing = 2
         words.translatesAutoresizingMaskIntoConstraints = false
         words.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let spacer = NSView()
-        spacer.translatesAutoresizingMaskIntoConstraints = false
-        spacer.setContentHuggingPriority(NSLayoutConstraint.Priority(1), for: .horizontal)
-        let line = NSStackView(views: [words, spacer, masterToggle])
+        let trail = owner?.trailingColumn(containing: masterToggle) ?? masterToggle
+        let line = NSStackView(views: [words, trail])
         line.orientation = .horizontal
         line.alignment = .centerY
         line.spacing = 12
         line.translatesAutoresizingMaskIntoConstraints = false
         host.addSubview(line)
         NSLayoutConstraint.activate([
-            line.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: 14),
-            line.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -14),
+            line.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: SettingsMetrics.labelInset),
+            line.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -SettingsMetrics.labelInset),
             line.topAnchor.constraint(equalTo: host.topAnchor, constant: 8),
             line.bottomAnchor.constraint(equalTo: host.bottomAnchor, constant: -8),
-            host.heightAnchor.constraint(greaterThanOrEqualToConstant: 48)
+            host.heightAnchor.constraint(greaterThanOrEqualToConstant: SettingsMetrics.rowMinHeight)
         ])
         return host
     }
 
     private func listsHeaderRow() -> NSView {
-        listsSuffix.font = Theme.font(size: 11)
+        listsSuffix.font = Theme.font(size: SettingsMetrics.groupLabelSize)
         listsSuffix.textColor = SettingsContrast.mute
         listsSuffix.lineBreakMode = .byTruncatingTail
         listsSuffix.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -697,18 +702,37 @@ final class BlockListSettingsPane: NSObject, NSTextFieldDelegate {
         updateButton.target = self
         updateButton.action = #selector(updateNow)
         updateButton.setAccessibilityIdentifier("wyvern.settings.blocklist.update")
-        let spacer = NSView()
-        spacer.translatesAutoresizingMaskIntoConstraints = false
-        spacer.setContentHuggingPriority(NSLayoutConstraint.Priority(1), for: .horizontal)
-        let row = NSStackView(views: [listsLabel, listsSuffix, spacer, updateSpinner, updateButton])
+        let words = NSStackView(views: [listsLabel, listsSuffix])
+        words.orientation = .horizontal
+        words.alignment = .centerY
+        words.spacing = 8
+        words.detachesHiddenViews = true
+        words.translatesAutoresizingMaskIntoConstraints = false
+        words.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let cluster = NSStackView(views: [updateSpinner, updateButton])
+        cluster.orientation = .horizontal
+        cluster.alignment = .centerY
+        cluster.spacing = 8
+        cluster.detachesHiddenViews = true
+        cluster.translatesAutoresizingMaskIntoConstraints = false
+        let trail = owner?.trailingColumn(containing: cluster) ?? cluster
+        let row = NSStackView(views: [words, trail])
         row.orientation = .horizontal
         row.alignment = .centerY
         row.spacing = 8
-        row.detachesHiddenViews = true
         row.translatesAutoresizingMaskIntoConstraints = false
         updateSpinner.widthAnchor.constraint(equalToConstant: 12).isActive = true
         updateSpinner.heightAnchor.constraint(equalToConstant: 12).isActive = true
-        return row
+        let host = NSView()
+        host.translatesAutoresizingMaskIntoConstraints = false
+        host.addSubview(row)
+        NSLayoutConstraint.activate([
+            row.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: SettingsMetrics.labelInset),
+            row.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -SettingsMetrics.labelInset),
+            row.topAnchor.constraint(equalTo: host.topAnchor),
+            row.bottomAnchor.constraint(equalTo: host.bottomAnchor)
+        ])
+        return host
     }
 
     private func addListRow() -> NSView {
@@ -739,8 +763,8 @@ final class BlockListSettingsPane: NSObject, NSTextFieldDelegate {
         host.addSubview(row)
         NSLayoutConstraint.activate([
             urlFrame.heightAnchor.constraint(equalToConstant: 28),
-            row.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: 14),
-            row.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -14),
+            row.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: SettingsMetrics.labelInset),
+            row.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -SettingsMetrics.labelInset),
             row.topAnchor.constraint(equalTo: host.topAnchor, constant: 8),
             row.bottomAnchor.constraint(equalTo: host.bottomAnchor, constant: -8)
         ])
@@ -780,8 +804,8 @@ final class BlockListSettingsPane: NSObject, NSTextFieldDelegate {
             searchField.heightAnchor.constraint(equalToConstant: 28),
             domainFrame.widthAnchor.constraint(equalToConstant: 180),
             domainFrame.heightAnchor.constraint(equalToConstant: 28),
-            row.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: 14),
-            row.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -14),
+            row.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: SettingsMetrics.labelInset),
+            row.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -SettingsMetrics.labelInset),
             row.topAnchor.constraint(equalTo: host.topAnchor, constant: 8),
             row.bottomAnchor.constraint(equalTo: host.bottomAnchor, constant: -8)
         ])
@@ -790,22 +814,38 @@ final class BlockListSettingsPane: NSObject, NSTextFieldDelegate {
 
     private func configureReloadNote() {
         let label = NSTextField(labelWithString: "Reload pages to apply")
-        label.font = Theme.font(size: 11.5)
+        label.font = Theme.font(size: SettingsMetrics.detailSize)
         label.textColor = SettingsContrast.mute
         let dot = NSTextField(labelWithString: "·")
-        dot.font = Theme.font(size: 11.5)
+        dot.font = Theme.font(size: SettingsMetrics.detailSize)
         dot.textColor = SettingsContrast.mute
         reloadAllButton.linkTitle = "Reload All"
         reloadAllButton.target = self
         reloadAllButton.action = #selector(reloadAll)
         reloadAllButton.setAccessibilityLabel("Reload All")
+        let leading = NSView()
+        leading.translatesAutoresizingMaskIntoConstraints = false
+        leading.widthAnchor.constraint(equalToConstant: SettingsMetrics.labelInset).isActive = true
         reloadNoteHost.orientation = .horizontal
         reloadNoteHost.alignment = .centerY
         reloadNoteHost.spacing = 4
         reloadNoteHost.translatesAutoresizingMaskIntoConstraints = false
+        reloadNoteHost.addArrangedSubview(leading)
+        reloadNoteHost.setCustomSpacing(0, after: leading)
         reloadNoteHost.addArrangedSubview(label)
         reloadNoteHost.addArrangedSubview(dot)
         reloadNoteHost.addArrangedSubview(reloadAllButton)
+    }
+
+    /// 8 pt under the master card when the reload note is showing, otherwise 24 pt before Lists.
+    private func pinListsHeaderSpacing() {
+        guard let column = listsHeaderView?.superview as? NSStackView, let master = masterHost else { return }
+        if reloadNoteHost.isHidden {
+            column.setCustomSpacing(SettingsMetrics.groupLabelTop, after: master)
+        } else {
+            column.setCustomSpacing(SettingsMetrics.noteBelowCard, after: master)
+            column.setCustomSpacing(SettingsMetrics.groupLabelTop, after: reloadNoteHost)
+        }
     }
 
     private func configureListStack() {
@@ -824,15 +864,15 @@ final class BlockListSettingsPane: NSObject, NSTextFieldDelegate {
     }
 
     private func configureError(_ label: NSTextField, host: NSView) {
-        label.font = Theme.font(size: 11.5)
+        label.font = Theme.font(size: SettingsMetrics.detailSize)
         label.textColor = Theme.danger
         label.maximumNumberOfLines = 3
         label.translatesAutoresizingMaskIntoConstraints = false
         host.translatesAutoresizingMaskIntoConstraints = false
         host.addSubview(label)
         NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: 14),
-            label.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -14),
+            label.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: SettingsMetrics.labelInset),
+            label.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -SettingsMetrics.labelInset),
             label.topAnchor.constraint(equalTo: host.topAnchor, constant: 2),
             label.bottomAnchor.constraint(equalTo: host.bottomAnchor, constant: -8)
         ])
@@ -840,12 +880,14 @@ final class BlockListSettingsPane: NSObject, NSTextFieldDelegate {
 
     private func showReloadNote() {
         reloadNoteHost.isHidden = false
+        pinListsHeaderSpacing()
         reloadNoteGeneration += 1
         let generation = reloadNoteGeneration
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
             Task { @MainActor in
                 guard let self, self.reloadNoteGeneration == generation else { return }
                 self.reloadNoteHost.isHidden = true
+                self.pinListsHeaderSpacing()
             }
         }
     }
@@ -904,14 +946,14 @@ final class BlockListSettingsPane: NSObject, NSTextFieldDelegate {
     private func applyCompile(_ controller: BlockListController) {
         let message = controller.snapshot.compileError ?? ""
         if message.isEmpty {
-            compileNote.isHidden = true
+            compileNoteHost?.isHidden = true
             compileNote.stringValue = ""
             announcedCompile = nil
             return
         }
         compileNote.stringValue = message
         compileNote.textColor = Theme.danger
-        compileNote.isHidden = false
+        compileNoteHost?.isHidden = false
         guard message != announcedCompile else { return }
         announcedCompile = message
         announce(message, polite: true)
@@ -1115,19 +1157,19 @@ final class BlockListSettingsPane: NSObject, NSTextFieldDelegate {
         icon.pointSize = 16
         icon.translatesAutoresizingMaskIntoConstraints = false
         let label = NSTextField(wrappingLabelWithString: text)
-        label.font = Theme.font(size: 12.5)
+        label.font = Theme.font(size: SettingsMetrics.detailSize)
         label.textColor = SettingsContrast.mute
         label.maximumNumberOfLines = 3
         label.translatesAutoresizingMaskIntoConstraints = false
         host.addSubview(icon)
         host.addSubview(label)
         NSLayoutConstraint.activate([
-            icon.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: 14),
+            icon.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: SettingsMetrics.labelInset),
             icon.topAnchor.constraint(equalTo: host.topAnchor, constant: 12),
             icon.widthAnchor.constraint(equalToConstant: 16),
             icon.heightAnchor.constraint(equalToConstant: 16),
             label.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 10),
-            label.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -14),
+            label.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -SettingsMetrics.labelInset),
             label.topAnchor.constraint(equalTo: host.topAnchor, constant: 10),
             label.bottomAnchor.constraint(equalTo: host.bottomAnchor, constant: -10),
             host.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
@@ -1146,8 +1188,8 @@ final class BlockListSettingsPane: NSObject, NSTextFieldDelegate {
         host.translatesAutoresizingMaskIntoConstraints = false
         host.addSubview(label)
         NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: 14),
-            label.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -14),
+            label.leadingAnchor.constraint(equalTo: host.leadingAnchor, constant: SettingsMetrics.labelInset),
+            label.trailingAnchor.constraint(equalTo: host.trailingAnchor, constant: -SettingsMetrics.labelInset),
             label.centerYAnchor.constraint(equalTo: host.centerYAnchor),
             host.heightAnchor.constraint(equalToConstant: height)
         ])
@@ -1209,8 +1251,8 @@ private final class BlockListMetricLabel: NSTextField {
     }
 
     private func redraw() {
-        let base = Theme.font(size: 11.5)
-        let mono = Theme.mono(size: 11.5)
+        let base = Theme.font(size: SettingsMetrics.detailSize)
+        let mono = Theme.mono(size: SettingsMetrics.detailSize)
         let ink = SettingsContrast.mute
         let result = NSMutableAttributedString()
         var number = ""
@@ -1304,13 +1346,13 @@ final class AccentLinkButton: NSButton {
     }
 
     override var intrinsicContentSize: NSSize {
-        let font = Theme.font(size: 11.5)
+        let font = Theme.font(size: SettingsMetrics.detailSize)
         let size = (linkTitle as NSString).size(withAttributes: [.font: font])
         return NSSize(width: ceil(size.width) + 4, height: max(16, ceil(size.height) + 4))
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        let font = Theme.font(size: 11.5)
+        let font = Theme.font(size: SettingsMetrics.detailSize)
         let text = NSAttributedString(string: linkTitle, attributes: [
             .font: font,
             .foregroundColor: Theme.accent
@@ -1345,7 +1387,7 @@ private final class BlockListSearchField: NSView {
         field.isBezeled = false
         field.drawsBackground = false
         field.focusRingType = .none
-        field.font = Theme.font(size: 12.5)
+        field.font = Theme.font(size: SettingsMetrics.bodySize)
         field.textColor = Theme.text
         field.placeholderString = "Search allowed sites"
         field.usesSingleLineMode = true

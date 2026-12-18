@@ -11,7 +11,7 @@ final class HealthTraceView: NSView {
     }
     var reducedMotion = false
     var phase: CGFloat = 0
-    var strokeWidth: CGFloat = 1.3
+    var strokeWidth: CGFloat = 1
     var showsGrid = false
     var colorOverride: NSColor? {
         didSet { needsDisplay = true }
@@ -45,15 +45,8 @@ final class HealthTraceView: NSView {
         let path = beatPath()
         path.lineWidth = strokeWidth
         path.lineJoinStyle = .round
+        path.lineCapStyle = .round
         path.stroke()
-        if presentation.headPulseHertz > 0 {
-            let alpha = 0.45 + 0.55 * abs(sin(Double(phase) * .pi * presentation.headPulseHertz / 30))
-            color.withAlphaComponent(alpha).setFill()
-        } else {
-            color.setFill()
-        }
-        let head = NSRect(x: bounds.width - 4, y: bounds.midY - 2, width: 4, height: 4)
-        NSBezierPath(ovalIn: head).fill()
     }
 
     private func beatPath() -> NSBezierPath {
@@ -199,14 +192,8 @@ final class NetworkHealthBadge: NSButton {
     private let glyph = HealthGlyphView()
     private let trace = HealthTraceView()
     private let label = NSTextField(labelWithString: "IDLE")
-    private var timer: Timer?
-    private var fadeTimer: Timer?
-    private var phase: CGFloat = 0
-    private var fadeFrom: (CGFloat, CGFloat, CGFloat)?
-    private var fadeTo: (CGFloat, CGFloat, CGFloat)?
-    private var fadeStart: Date?
-    private var currentRGB: (CGFloat, CGFloat, CGFloat)?
-    private var targetHex = ""
+    /// The sweep is stopped. Hidden and occluded windows still set this so nothing starts a timer later.
+    private var sweepPaused = false
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -218,21 +205,25 @@ final class NetworkHealthBadge: NSButton {
         wantsLayer = true
         glyph.translatesAutoresizingMaskIntoConstraints = false
         trace.translatesAutoresizingMaskIntoConstraints = false
-        label.font = Theme.mono(size: 9, weight: .semibold)
+        trace.strokeWidth = 1
+        label.font = Theme.tabularMono(size: 11, weight: .medium)
         label.textColor = Theme.mute
+        label.alignment = .right
+        label.lineBreakMode = .byTruncatingTail
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         label.translatesAutoresizingMaskIntoConstraints = false
         addSubview(glyph)
         addSubview(trace)
         addSubview(label)
-        let glyphLeading = glyph.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6)
+        let glyphLeading = glyph.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 7)
         let glyphWidth = glyph.widthAnchor.constraint(equalToConstant: 10)
         let traceLeading = trace.leadingAnchor.constraint(equalTo: glyph.trailingAnchor, constant: 4)
         let traceWidth = trace.widthAnchor.constraint(equalToConstant: 28)
         let labelLeading = label.leadingAnchor.constraint(equalTo: trace.trailingAnchor, constant: 4)
-        let labelTrailing = label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8)
+        let labelTrailing = label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -7)
         // The toolbar pins this badge to width 0 while it is hidden. Required pins of
-        // 6+10+4+28+4+8 cannot reach 0, so AppKit logs an unsatisfiable chain.
-        // 999 still beats the label's compression resistance while the badge is at 92.
+        // 7+10+4+28+4+7 cannot reach 0, so AppKit logs an unsatisfiable chain.
+        // 999 still beats the label's compression resistance while the badge is at 112.
         let yields = NSLayoutConstraint.Priority(rawValue: 999)
         for constraint in [glyphLeading, glyphWidth, traceLeading, traceWidth, labelLeading, labelTrailing] {
             constraint.priority = yields
@@ -262,13 +253,17 @@ final class NetworkHealthBadge: NSButton {
         fatalError("init(coder:) has not been implemented")
     }
 
-    deinit {
-        timer?.invalidate()
-        fadeTimer?.invalidate()
-    }
+    static let preferredWidth: CGFloat = 112
 
     override var intrinsicContentSize: NSSize {
-        NSSize(width: 92, height: MonoMetrics.netHealthBadgeHeight)
+        NSSize(width: Self.preferredWidth, height: MonoMetrics.netHealthBadgeHeight)
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil {
+            pauseSweep(true)
+        }
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -311,60 +306,27 @@ final class NetworkHealthBadge: NSButton {
 
     func setReducedMotion(_ reduced: Bool) {
         trace.reducedMotion = reduced
-        if reduced {
-            timer?.invalidate()
-            timer = nil
-            fadeTimer?.invalidate()
-            fadeTimer = nil
-            if !targetHex.isEmpty {
-                snapColor(targetHex)
-            }
-        } else {
-            startTimer()
-        }
+        trace.needsDisplay = true
     }
 
+    /// The trace does not sweep. There is no timer and no display link to pause.
     func pauseSweep(_ pause: Bool) {
-        if pause {
-            timer?.invalidate()
-            timer = nil
-        } else if !trace.reducedMotion {
-            startTimer()
+        sweepPaused = pause
+        if sweepPaused {
+            trace.phase = 0
         }
-    }
-
-    private func startTimer() {
-        timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                self?.tick()
-            }
-        }
-    }
-
-    private func tick() {
-        let speed = snapshot.presentation.barSweepPointsPerSecond
-        phase += CGFloat(speed / 30.0)
-        trace.phase = phase
         trace.needsDisplay = true
     }
 
     private func apply() {
         glyph.presentation = snapshot.presentation
         trace.presentation = snapshot.presentation
-        label.stringValue = snapshot.presentation.label
+        trace.strokeWidth = 1
+        label.stringValue = badgeReadout(snapshot)
         let hex = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             ? snapshot.presentation.darkHex
             : snapshot.presentation.lightHex
-        let reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        if reduced {
-            fadeTimer?.invalidate()
-            fadeTimer = nil
-            snapColor(hex)
-        } else if hex != targetHex {
-            startColorFade(to: hex)
-        }
-        targetHex = hex
+        snapColor(hex)
         setAccessibilityLabel(snapshot.accessibilityLabel)
         if snapshot.announcePolitely {
             NSAccessibility.post(element: self, notification: .announcementRequested, userInfo: [
@@ -373,54 +335,27 @@ final class NetworkHealthBadge: NSButton {
         }
     }
 
-    private func startColorFade(to hex: String) {
-        let dest = rgb(Theme.color(hex: hex))
-        guard let from = currentRGB else {
-            snapColor(hex)
-            return
-        }
-        fadeFrom = from
-        fadeTo = dest
-        fadeStart = Date()
-        fadeTimer?.invalidate()
-        fadeTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                self?.tickFade()
+    /// Milliseconds for a measured state. Idle and offline keep the state word so OFFLINE fits the fixed pill.
+    private func badgeReadout(_ snapshot: NetworkHealthSnapshot) -> String {
+        switch snapshot.state {
+        case .good, .fair, .poor:
+            if let ms = snapshot.stats.medianMilliseconds {
+                return "\(ms) ms"
             }
-        }
-    }
-
-    private func tickFade() {
-        guard let from = fadeFrom, let to = fadeTo, let start = fadeStart else { return }
-        let t = min(1, Date().timeIntervalSince(start) / HealthLimits.colorCrossfade)
-        let mixed = (
-            from.0 + (to.0 - from.0) * CGFloat(t),
-            from.1 + (to.1 - from.1) * CGFloat(t),
-            from.2 + (to.2 - from.2) * CGFloat(t)
-        )
-        currentRGB = mixed
-        applyColor(NSColor(srgbRed: mixed.0, green: mixed.1, blue: mixed.2, alpha: 1))
-        if t >= 1 {
-            fadeTimer?.invalidate()
-            fadeTimer = nil
+            return snapshot.presentation.label
+        case .unknown, .offline:
+            return snapshot.presentation.label
         }
     }
 
     private func snapColor(_ hex: String) {
-        let color = Theme.color(hex: hex)
-        currentRGB = rgb(color)
-        applyColor(color)
+        applyColor(Theme.color(hex: hex))
     }
 
     private func applyColor(_ color: NSColor) {
         label.textColor = color
         glyph.colorOverride = color
         trace.colorOverride = color
-    }
-
-    private func rgb(_ color: NSColor) -> (CGFloat, CGFloat, CGFloat) {
-        let converted = color.usingColorSpace(.sRGB) ?? color
-        return (converted.redComponent, converted.greenComponent, converted.blueComponent)
     }
 }
 
@@ -443,8 +378,6 @@ final class NetworkHealthPanelController: NSViewController {
     private let rowSpacing: CGFloat = 12
     private var protocolRow: NSGridRow?
     private var layoutSignature = ""
-    private var timer: Timer?
-    private var phase: CGFloat = 0
 
     init(service: NetworkHealthService) {
         self.service = service
@@ -464,7 +397,7 @@ final class NetworkHealthPanelController: NSViewController {
         trace.showsGrid = true
         trace.strokeWidth = 1.8
         trace.translatesAutoresizingMaskIntoConstraints = false
-        rttLabel.font = Theme.mono(size: 24, weight: .medium)
+        rttLabel.font = Theme.tabularMono(size: 24, weight: .medium)
         rttLabel.textColor = Theme.text
         rttLabel.alignment = .center
 
@@ -516,21 +449,13 @@ final class NetworkHealthPanelController: NSViewController {
             trace.heightAnchor.constraint(equalToConstant: 64),
             grid.widthAnchor.constraint(equalTo: contentStack.widthAnchor)
         ])
+        // Stopped sweep. Redraw only when apply() receives a new snapshot.
         apply(service.currentSnapshot)
-        timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                self?.tick()
-            }
-        }
     }
 
     override func viewDidAppear() {
         super.viewDidAppear()
         resizeToFit()
-    }
-
-    deinit {
-        timer?.invalidate()
     }
 
     func apply(_ snapshot: NetworkHealthSnapshot) {
@@ -565,21 +490,9 @@ final class NetworkHealthPanelController: NSViewController {
         probeValue.setAccessibilityLabel(kind)
         probeValue.setAccessibilityValue(kind)
         view.setAccessibilityLabel("Network health \(kind)")
-        let reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        trace.reducedMotion = reduced
-        if reduced {
-            timer?.invalidate()
-            timer = nil
-        }
-        updateLayoutIfNeeded()
-    }
-
-    private func tick() {
-        let snapshot = service.currentSnapshot
-        apply(snapshot)
-        phase += CGFloat(snapshot.presentation.panelSweepPointsPerSecond / 30.0)
-        trace.phase = phase
+        trace.reducedMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         trace.needsDisplay = true
+        updateLayoutIfNeeded()
     }
 
     @objc private func runTrace() {

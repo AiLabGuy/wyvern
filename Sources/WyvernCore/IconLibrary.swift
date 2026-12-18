@@ -14,6 +14,10 @@ public enum AppIconStyle: String, Codable, Equatable, Sendable, CaseIterable {
     case graphite
     case hermes
     case neon
+    case ink
+    case cobalt
+    case porcelain
+    case slate
 }
 
 /// What the Dock should show. A custom image is a file name inside the Icons folder.
@@ -95,21 +99,16 @@ public final class IconLibrary {
     }
 
     public var appIcon: StoredAppIcon {
-        switch catalog.appIcon {
-        case AppIconStyle.graphite.rawValue:
-            return .style(.graphite)
-        case AppIconStyle.hermes.rawValue:
-            return .style(.hermes)
-        case AppIconStyle.neon.rawValue:
-            return .style(.neon)
-        case "custom":
+        if catalog.appIcon == "custom" {
             if let name = catalog.appIconFile, IconUpload.isStoredFileName(name) {
                 return .custom(fileName: name)
             }
             return .style(.default)
-        default:
-            return .style(.default)
         }
+        if let style = AppIconStyle(rawValue: catalog.appIcon) {
+            return .style(style)
+        }
+        return .style(.default)
     }
 
     public func bookmarkIconURL(id: UUID) -> URL? {
@@ -402,18 +401,16 @@ public final class IconLibrary {
 
     private static func sanitize(_ catalog: IconCatalog) -> IconCatalog {
         var copy = catalog
-        switch catalog.appIcon {
-        case AppIconStyle.default.rawValue, AppIconStyle.graphite.rawValue,
-             AppIconStyle.hermes.rawValue, AppIconStyle.neon.rawValue:
-            copy.appIconFile = nil
-        case "custom":
+        if catalog.appIcon == "custom" {
             if let name = catalog.appIconFile, IconUpload.isStoredFileName(name) {
                 copy.appIconFile = name
             } else {
                 copy.appIcon = AppIconStyle.default.rawValue
                 copy.appIconFile = nil
             }
-        default:
+        } else if AppIconStyle(rawValue: catalog.appIcon) != nil {
+            copy.appIconFile = nil
+        } else {
             copy.appIcon = AppIconStyle.default.rawValue
             copy.appIconFile = nil
         }

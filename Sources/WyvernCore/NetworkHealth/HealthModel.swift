@@ -17,9 +17,10 @@ public enum HealthLimits {
     public static let offlineSilence: TimeInterval = 3
     public static let samplesToCommit = 2
     public static let windowDuration: TimeInterval = 60
-    public static let probeInterval: TimeInterval = 1
+    public static let probeInterval: TimeInterval = 2
     public static let probeTimeout: TimeInterval = 0.9
-    public static let visibilityGrace: TimeInterval = 30
+    /// Hidden windows stop probing immediately. Kept at 0 so a late callback cannot sneak through.
+    public static let visibilityGrace: TimeInterval = 0
     public static let icmpFailuresBeforeFallback = 3
     public static let traceMaxHops = 30
     public static let traceHopTimeout: TimeInterval = 1

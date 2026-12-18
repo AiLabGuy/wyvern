@@ -2,9 +2,9 @@
 
 ## Appearance themes
 
-Settings → Appearance still starts with **Light**, **Dark**, and **Match System**. Those keep the original Graphite Depth palettes and still follow the window appearance the same way they always have.
+Settings → Appearance starts with a **Match System** switch. Light and Dark keep the original Graphite Depth palettes and still follow the window appearance the same way they always have.
 
-Four named palettes sit on the row below:
+The palettes sit in a 3×2 grid: Light, Dark, Hermes, then Graphite, Paper, and Nord.
 
 - **Hermes** — deep navy chrome (`#0B2A6F`…`#123C8C`) with gold selection, focus, and active-tab indicators (`#F2C230`). Primary buttons use a darker gold fill so white labels stay readable.
 - **Graphite** — midnight graphite chrome, steel accent.
@@ -69,9 +69,9 @@ Choosing a tab that is not in the split shows that tab alone and keeps the split
 
 ### Net health
 
-One badge shows the focused pane's host. Each pane keeps its own samples, so focusing another pane and coming back does not start again at unknown. The badge crossfades over 200 ms. VoiceOver adds the pane, for example "Network: Fair, 164 milliseconds to example.com, right pane". The detail panel's Host row stays the focused host, with no pane suffix.
+One badge shows the focused pane's host. Each pane keeps its own samples, so focusing another pane and coming back does not start again at unknown. The badge colour changes with the health state and does not animate. VoiceOver adds the pane, for example "Network: Fair, 164 milliseconds to example.com, right pane". The detail panel's Host row stays the focused host, with no pane suffix.
 
-Unfocused visible panes are specified to probe every 6 seconds (`PaneProbeCadence.visibleUnfocused`). The prober still watches one host, the focused pane, at the existing 1 second interval. There is no second probe loop.
+Unfocused visible panes are specified to probe every 6 seconds (`PaneProbeCadence.visibleUnfocused`). The prober still watches one host, the focused pane, about every 2 seconds while that window is visible, and stops when the window is hidden. There is no second probe loop.
 
 ### Session restore
 
@@ -130,7 +130,7 @@ Click the badge for the count on that site, **Pause on this site**, and **Block 
 
 Settings → Appearance → Icons chooses the Dock icon and optional per-site tab icons.
 
-The app icon is the built-in Default (the same mark shipped in the app), or Graphite, Hermes, or Neon. Those three are recolors of that mark, not a different drawing. Choose… replaces it with your own PNG, JPEG, ICNS, or HEIC image. Reset to Default puts the shipped icon back. The Dock icon changes while Wyvern is running. Finder keeps the app's signed icon; an unsigned app cannot change that without breaking its code signature.
+The app icon is the built-in Default (the white wing-outline mark shipped in the app), or Graphite, Hermes, Neon, Ink, Cobalt, Porcelain, or Slate. Those alternates are derived from the earlier wyvern icon, not from the default mark. Choose… replaces it with your own PNG, JPEG, ICNS, or HEIC image. Reset to Default puts the shipped icon back. The Dock icon changes while Wyvern is running. Finder keeps the app's signed icon; an unsigned app cannot change that without breaking its code signature.
 
 A file is used only when its extension (and its type, when the system reports one) and its contents agree on PNG, JPEG, ICNS, or HEIC. A PNG renamed to another extension is refused. SVG, XML, PDF, and other files are refused, including when they are named `.png`. Files larger than 5 MB are refused. The image is scaled so its longest side is at most 512 pixels and stored as a PNG under Application Support, in an Icons folder only this user can read. The file name is chosen by Wyvern.
 

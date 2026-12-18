@@ -117,7 +117,7 @@ final class IconController {
                 return image
             }
             return nil
-        case .graphite, .hermes, .neon:
+        case .graphite, .hermes, .neon, .ink, .cobalt, .porcelain, .slate:
             guard let name = variantResourceName(style) else { return nil }
             let url = Bundle.main.url(forResource: name, withExtension: "png", subdirectory: "IconVariants")
                 ?? Bundle.main.url(forResource: name, withExtension: "png")
@@ -130,12 +130,8 @@ final class IconController {
         switch style {
         case .default:
             return nil
-        case .graphite:
-            return "wyvern-icon-graphite"
-        case .hermes:
-            return "wyvern-icon-hermes"
-        case .neon:
-            return "wyvern-icon-neon"
+        case .graphite, .hermes, .neon, .ink, .cobalt, .porcelain, .slate:
+            return "wyvern-icon-\(style.rawValue)"
         }
     }
 

@@ -57,11 +57,11 @@ public struct NetworkHealthSnapshot: Equatable, Sendable {
     }
 }
 
-/// Probes the visible tab's host about once a second and publishes a snapshot on the main queue.
+/// Probes the visible tab's host about every 2 seconds and publishes a snapshot on the main queue.
 ///
 /// The feature has one `enabled` flag for the whole service. A later settings toggle binds to it.
-/// After `visibilityChanged(visible: false)`, probing continues for `HealthLimits.visibilityGrace`
-/// seconds and then stops. Nothing is contacted except the current host.
+/// `visibilityChanged(visible: false)` cancels the schedule and any in-flight probe immediately.
+/// Nothing is contacted except the current host.
 public final class NetworkHealthService {
     public var onSnapshot: ((NetworkHealthSnapshot) -> Void)?
 
@@ -281,17 +281,31 @@ public final class NetworkHealthService {
         publish()
     }
 
-    /// The visible tab gained or lost focus. Probing continues for about 30 seconds after it is hidden.
+    /// The window was shown or hidden. Hiding cancels the schedule and the probe in flight.
     public func visibilityChanged(visible: Bool) {
         mutex.lock()
         self.visible = visible
         if visible {
             hiddenAt = nil
-        } else if hiddenAt == nil {
-            hiddenAt = clock.now
+        } else {
+            if hiddenAt == nil {
+                hiddenAt = clock.now
+            }
+            generation += 1
+            scheduled?.cancel()
+            scheduled = nil
+            inFlight = false
+            confirming = false
+            probing = false
         }
         let resume = visible && shouldProbeLocked(now: clock.now) && !inFlight && scheduled == nil && !confirming
         mutex.unlock()
+        if !visible {
+            icmp.cancel()
+            tcp?.cancel()
+            publish()
+            return
+        }
         if resume {
             probeNow()
         } else {
@@ -365,9 +379,11 @@ public final class NetworkHealthService {
 
     private func shouldProbeLocked(now: Date) -> Bool {
         guard storedEnabled, !hostKey.isEmpty else { return false }
-        if visible { return true }
-        guard let hiddenAt else { return true }
-        return now.timeIntervalSince(hiddenAt) < HealthLimits.visibilityGrace
+        guard visible else {
+            guard let hiddenAt else { return false }
+            return now.timeIntervalSince(hiddenAt) < HealthLimits.visibilityGrace
+        }
+        return true
     }
 
     private func probeNow() {
